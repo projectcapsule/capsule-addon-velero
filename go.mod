@@ -9,7 +9,7 @@ require (
 	github.com/projectcapsule/capsule v0.14.6
 	github.com/sirupsen/logrus v1.9.4
 	github.com/spf13/cobra v1.10.2
-	github.com/spf13/pflag v1.0.10
+	github.com/spf13/pflag v1.1.0
 	github.com/vmware-tanzu/velero v1.18.3
 	k8s.io/api v0.36.3
 	k8s.io/apimachinery v0.36.3
