@@ -1,0 +1,65 @@
+# Platform administrator: the service frame.
+# One VeleroInstance per Velero shard (official chart, about 20 to 25 Tenants each).
+apiVersion: backup.capsule.clastix.io/v1alpha1
+kind: VeleroInstance
+metadata:
+  name: shard-1
+  labels:
+    tier: standard
+spec:
+  namespace: velero-shard-1
+  capacity: 25
+  maxConcurrentOperations: 4
+  # Version 1: one Kopia repository key per instance, kept in OpenBao.
+  repositoryKey:
+    secretStoreRef:
+      kind: ClusterSecretStore
+      name: openbao
+    remoteKey: capsule-velero/instances/shard-1/repository
+    property: password
+---
+apiVersion: backup.capsule.clastix.io/v1alpha1
+kind: TenantBackupClass
+metadata:
+  name: standard
+spec:
+  instanceSelector:
+    matchLabels:
+      tier: standard
+  retention:
+    default: 720h
+    max: 2160h
+  scheduling:
+    minInterval: 1h
+    maxSchedulesPerTenant: 10
+  concurrency:
+    maxOperationsPerTenant: 2
+  storage:
+    allowedModes: [s3, bringYourOwn]
+    defaultMode: s3
+    # OpenStack Epoxy: S3-compatible Swift, a bucket per Tenant.
+    s3:
+      provider: velero.io/aws
+      bucketTemplate: "capsule-{{ .Tenant }}"
+      config:
+        region: RegionOne
+        s3Url: https://swift.example.com
+        s3ForcePathStyle: "true"
+    # Credentials limited to the Tenant bucket, read from OpenBao by ESO.
+    credentials:
+      secretStoreRef:
+        kind: ClusterSecretStore
+        name: openbao
+      remoteKey: "capsule-velero/tenants/{{ .Tenant }}/storage"
+      property: cloud
+    bringYourOwn:
+      provider: velero.io/aws
+  secrets:
+    allowedModes: [include, esoOnly, exclude]
+    defaultMode: include
+  volumes:
+    allowedMethods: [csiDataMover, fileSystem, none]
+    defaultMethod: csiDataMover
+  hooks:
+    allowed: true
+    maxTimeout: 10m

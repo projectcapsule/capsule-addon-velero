@@ -1,0 +1,13 @@
+defaultPlatforms:
+  - linux/arm64
+  - linux/amd64
+builds:
+  - id: manager
+    main: ./cmd/manager
+    ldflags:
+      - '{{ if index .Env "LD_FLAGS" }}{{ .Env.LD_FLAGS }}{{ end }}'
+  # Runs as an init container of Velero: without the go-plugin handshake, it copies itself to /target.
+  - id: velero-plugin
+    main: ./cmd/velero-plugin
+    ldflags:
+      - '{{ if index .Env "LD_FLAGS" }}{{ .Env.LD_FLAGS }}{{ end }}'

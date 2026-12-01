@@ -1,0 +1,31 @@
+capsule-velero is installed in namespace {{ .Release.Namespace }}.
+
+1. Load the plugin in every shared Velero instance (official Velero chart values):
+
+     initContainers:
+       - name: capsule-velero-plugin
+         image: ghcr.io/projectcapsule/capsule-addon-velero-plugin:{{ .Values.image.tag | default .Chart.AppVersion }}
+         volumeMounts:
+           - name: plugins
+             mountPath: /target
+
+   The Velero ServiceAccount must be allowed to impersonate users, groups and
+   ServiceAccounts: restored items are replayed with the rights of the requester.
+
+2. Publish the service frame (platform administrators):
+
+     kubectl apply -f veleroinstance.yaml   # one per Velero shard
+     kubectl apply -f tenantbackupclass.yaml
+
+3. Tenant owners pick a class:
+
+     kubectl apply -f - <<YAML
+     apiVersion: backup.capsule.clastix.io/v1alpha1
+     kind: TenantBackupPolicy
+     metadata:
+       name: <tenant>
+     spec:
+       className: <class>
+     YAML
+
+4. Tenant users back up and restore with kubectl capsule-backup, or declaratively.

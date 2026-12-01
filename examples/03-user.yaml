@@ -1,0 +1,51 @@
+# Tenant users: backups, schedules and restores, in their namespaces.
+apiVersion: backup.capsule.clastix.io/v1alpha1
+kind: TenantBackup
+metadata:
+  name: before-upgrade
+  namespace: acme-prod
+spec:
+  includedNamespaces: [acme-prod, acme-dev]
+  ttl: 168h
+---
+apiVersion: backup.capsule.clastix.io/v1alpha1
+kind: TenantSchedule
+metadata:
+  name: nightly
+  namespace: acme-prod
+spec:
+  schedule: "0 2 * * *"
+  template:
+    volumeMethod: csiDataMover
+---
+# Restore into another namespace of the Tenant; it is created, with the rights of the
+# requester, if missing. The dry run report lists conflicts before anything is restored.
+apiVersion: backup.capsule.clastix.io/v1alpha1
+kind: TenantRestore
+metadata:
+  name: clone-prod
+  namespace: acme-prod
+spec:
+  source:
+    backup:
+      name: before-upgrade
+  includedNamespaces: [acme-prod]
+  namespaceMapping:
+    acme-prod: acme-staging
+  storageClassMapping:
+    cinder-ssd: cinder-standard
+  onConflict: Abort
+---
+# Owner of Tenant beta accepting the transfer offered by acme.
+apiVersion: backup.capsule.clastix.io/v1alpha1
+kind: TenantRestore
+metadata:
+  name: from-acme
+  namespace: beta-prod
+spec:
+  source:
+    transfer:
+      name: to-beta
+      namespace: acme-prod
+  namespaceMapping:
+    acme-prod: beta-prod

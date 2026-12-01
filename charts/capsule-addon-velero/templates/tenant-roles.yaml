@@ -1,0 +1,110 @@
+{{- /*
+Fourteen unit roles cover every operation of Tenant users; four aggregated roles bundle them.
+Owners bind them in their namespaces: with rbac.aggregateToAdmin, the owner bundle is part of the
+"admin" ClusterRole Capsule grants to owners, so they hold every right they delegate.
+Each unit role carries the labels of the aggregated roles it belongs to.
+*/ -}}
+{{- $g := "backup.capsule.clastix.io" }}
+{{- $viewer := list "viewer" "operator" "maintainer" "owner" }}
+{{- $operator := list "operator" "maintainer" "owner" }}
+{{- $maintainer := list "maintainer" "owner" }}
+{{- $owner := list "owner" }}
+{{- $units := list
+  (dict "name" "backups-view"       "in" $viewer     "resources" (list "tenantbackups")              "verbs" (list "get" "list" "watch"))
+  (dict "name" "backups-create"     "in" $operator   "resources" (list "tenantbackups")              "verbs" (list "create"))
+  (dict "name" "backups-delete"     "in" $maintainer "resources" (list "tenantbackups")              "verbs" (list "delete"))
+  (dict "name" "schedules-view"     "in" $viewer     "resources" (list "tenantschedules")            "verbs" (list "get" "list" "watch"))
+  (dict "name" "schedules-edit"     "in" $operator   "resources" (list "tenantschedules")            "verbs" (list "create" "update" "patch"))
+  (dict "name" "schedules-delete"   "in" $maintainer "resources" (list "tenantschedules")            "verbs" (list "delete"))
+  (dict "name" "restores-view"      "in" $viewer     "resources" (list "tenantrestores")             "verbs" (list "get" "list" "watch"))
+  (dict "name" "restores-create"    "in" $operator   "resources" (list "tenantrestores")             "verbs" (list "create"))
+  (dict "name" "restores-delete"    "in" $maintainer "resources" (list "tenantrestores")             "verbs" (list "delete"))
+  (dict "name" "restores-overwrite" "in" $maintainer "resources" (list "tenantrestores")             "verbs" (list "overwrite"))
+  (dict "name" "secrets-widen"      "in" $maintainer "resources" (list "tenantbackups/secrets")      "verbs" (list "widen"))
+  (dict "name" "transfers-view"     "in" $viewer     "resources" (list "tenantbackuptransfers")      "verbs" (list "get" "list" "watch"))
+  (dict "name" "transfers-manage"   "in" $owner      "resources" (list "tenantbackuptransfers")      "verbs" (list "create" "delete"))
+  (dict "name" "transfers-accept"   "in" $owner      "resources" (list "tenantbackuptransfers")      "verbs" (list "accept"))
+}}
+{{- range $units }}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: capsule-backup:{{ .name }}
+  labels:
+    {{- include "capsule-addon-velero.labels" $ | nindent 4 }}
+    {{- range .in }}
+    {{ $g }}/aggregate-to-{{ . }}: "true"
+    {{- end }}
+rules:
+  - apiGroups: [{{ $g | quote }}]
+    resources: {{ toJson .resources }}
+    verbs: {{ toJson .verbs }}
+{{- end }}
+{{- range $bundle := list "viewer" "operator" "maintainer" "owner" }}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: capsule-backup:{{ $bundle }}
+  labels:
+    {{- include "capsule-addon-velero.labels" $ | nindent 4 }}
+    {{- if and (eq $bundle "owner") $.Values.rbac.aggregateToAdmin }}
+    rbac.authorization.k8s.io/aggregate-to-admin: "true"
+    {{- end }}
+aggregationRule:
+  clusterRoleSelectors:
+    - matchLabels:
+        {{ $g }}/aggregate-to-{{ $bundle }}: "true"
+rules: []
+{{- end }}
+---
+# Tenant owners manage the TenantBackupPolicy of their Tenants; the admission webhook restricts
+# every user to the policies of the Tenants it owns.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: capsule-backup:tenant-policy-editor
+  labels:
+    {{- include "capsule-addon-velero.labels" . | nindent 4 }}
+rules:
+  - apiGroups: [{{ $g | quote }}]
+    resources: ["tenantbackuppolicies"]
+    verbs: ["get", "create", "update", "patch", "delete"]
+  - apiGroups: [{{ $g | quote }}]
+    resources: ["tenantbackupclasses"]
+    verbs: ["get", "list", "watch"]
+{{- with .Values.rbac.tenantOwnerGroups }}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: capsule-backup:tenant-policy-editor
+  labels:
+    {{- include "capsule-addon-velero.labels" $ | nindent 4 }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: capsule-backup:tenant-policy-editor
+subjects:
+  {{- range . }}
+  - apiGroup: rbac.authorization.k8s.io
+    kind: Group
+    name: {{ . }}
+  {{- end }}
+{{- end }}
+---
+# Platform administrators publish the service frame: Velero instances and backup classes.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: capsule-backup:platform-admin
+  labels:
+    {{- include "capsule-addon-velero.labels" . | nindent 4 }}
+rules:
+  - apiGroups: [{{ $g | quote }}]
+    resources: ["veleroinstances", "tenantbackupclasses", "tenantbackuppolicies"]
+    verbs: ["*"]
+  - apiGroups: [{{ $g | quote }}]
+    resources: ["tenantbackups", "tenantschedules", "tenantrestores", "tenantbackuptransfers"]
+    verbs: ["get", "list", "watch"]
