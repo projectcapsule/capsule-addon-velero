@@ -1,0 +1,34 @@
+{{- if .Values.webhooks.certManager.enabled }}
+{{- $issuer := .Values.webhooks.certManager.issuerRef }}
+{{- if not $issuer }}
+apiVersion: cert-manager.io/v1
+kind: Issuer
+metadata:
+  name: {{ include "capsule-addon-velero.fullname" . }}-selfsigned
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "capsule-addon-velero.labels" . | nindent 4 }}
+spec:
+  selfSigned: {}
+---
+{{- end }}
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: {{ include "capsule-addon-velero.certificate" . }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "capsule-addon-velero.labels" . | nindent 4 }}
+spec:
+  secretName: {{ include "capsule-addon-velero.certificate" . }}
+  dnsNames:
+    - {{ include "capsule-addon-velero.webhookService" . }}.{{ .Release.Namespace }}.svc
+    - {{ include "capsule-addon-velero.webhookService" . }}.{{ .Release.Namespace }}.svc.cluster.local
+  issuerRef:
+    {{- if $issuer }}
+    {{- toYaml $issuer | nindent 4 }}
+    {{- else }}
+    kind: Issuer
+    name: {{ include "capsule-addon-velero.fullname" . }}-selfsigned
+    {{- end }}
+{{- end }}

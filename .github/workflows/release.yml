@@ -1,0 +1,141 @@
+name: Release
+permissions: {}
+
+on:
+  push:
+    tags:
+      - "v*"
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  images:
+    name: Images
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+      id-token: write # Keyless signing.
+    outputs:
+      manager-digest: ${{ steps.manager.outputs.digest }}
+      plugin-digest: ${{ steps.plugin.outputs.digest }}
+    # Each make-ko-publish step pushes the image with the Makefile target (ko), generates its CycloneDX SBOM,
+    # signs the image and attaches the SBOM. ko and cosign authenticate to ghcr.io from GITHUB_TOKEN and GITHUB_ACTOR.
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - uses: sigstore/cosign-installer@6f9f17788090df1f26f669e9d70d6ae9567deba6 # v4.1.2
+      - name: Publish and sign the manager
+        id: manager
+        uses: peak-scale/github-actions/make-ko-publish@a441cca016861c546ab7e065277e40ce41a3eb84 # v0.2.0
+        with:
+          makefile-target: push-manager
+          registry: ghcr.io
+          registry-username: ${{ github.actor }}
+          registry-password: ${{ secrets.GITHUB_TOKEN }}
+          repository: projectcapsule
+          version: ${{ github.ref_name }}
+          sign-image: true
+          sbom-name: capsule-addon-velero
+          sbom-repository: ghcr.io/projectcapsule/capsule-addon-velero
+          signature-repository: ghcr.io/projectcapsule/capsule-addon-velero
+          main-path: ./cmd/manager/
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - name: Publish and sign the Velero plugin
+        id: plugin
+        uses: peak-scale/github-actions/make-ko-publish@a441cca016861c546ab7e065277e40ce41a3eb84 # v0.2.0
+        with:
+          makefile-target: push-plugin
+          registry: ghcr.io
+          registry-username: ${{ github.actor }}
+          registry-password: ${{ secrets.GITHUB_TOKEN }}
+          repository: projectcapsule
+          version: ${{ github.ref_name }}
+          sign-image: true
+          sbom-name: capsule-addon-velero-plugin
+          sbom-repository: ghcr.io/projectcapsule/capsule-addon-velero-plugin
+          signature-repository: ghcr.io/projectcapsule/capsule-addon-velero-plugin
+          main-path: ./cmd/velero-plugin/
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  images-provenance:
+    name: Provenance ${{ matrix.image }}
+    needs: images
+    permissions:
+      id-token: write # Signs the provenance.
+      packages: write # Pushes the provenance next to the image.
+      actions: read # Reads the workflow path.
+    strategy:
+      matrix:
+        include:
+          - image: ghcr.io/projectcapsule/capsule-addon-velero
+            digest: ${{ needs.images.outputs.manager-digest }}
+          - image: ghcr.io/projectcapsule/capsule-addon-velero-plugin
+            digest: ${{ needs.images.outputs.plugin-digest }}
+    # The SLSA generator verifies the ref it is called with: it must be a release tag, not a commit SHA.
+    uses: slsa-framework/slsa-github-generator/.github/workflows/generator_container_slsa3.yml@v2.1.0 # zizmor: ignore[unpinned-uses]
+    with:
+      image: ${{ matrix.image }}
+      digest: ${{ matrix.digest }}
+      registry-username: ${{ github.actor }}
+    secrets:
+      registry-password: ${{ secrets.GITHUB_TOKEN }}
+
+  chart:
+    name: Helm chart
+    # The chart defaults to the image tagged with its appVersion: publish it only once the images exist.
+    needs: images
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+      id-token: write # Keyless signing.
+    outputs:
+      digest: ${{ steps.publish.outputs.digest }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: sigstore/cosign-installer@6f9f17788090df1f26f669e9d70d6ae9567deba6 # v4.1.2
+      - name: Chart version
+        id: chart
+        run: echo "version=${GITHUB_REF_NAME#v}" >> "$GITHUB_OUTPUT"
+      # Packages charts/capsule-addon-velero, pushes it to ghcr.io/projectcapsule/charts and signs it.
+      - name: Publish and sign
+        id: publish
+        uses: peak-scale/github-actions/helm-oci-chart@a441cca016861c546ab7e065277e40ce41a3eb84 # v0.2.0
+        with:
+          registry: ghcr.io
+          repository: projectcapsule/charts
+          name: capsule-addon-velero
+          version: ${{ steps.chart.outputs.version }}
+          # Image tags keep the v prefix, and the chart tags its image with appVersion.
+          app-version: ${{ github.ref_name }}
+          registry-username: ${{ github.actor }}
+          registry-password: ${{ secrets.GITHUB_TOKEN }}
+          sign-image: "true"
+          signature-repository: ghcr.io/projectcapsule/charts/capsule-addon-velero
+
+  chart-provenance:
+    name: Provenance chart
+    needs: chart
+    permissions:
+      id-token: write # Signs the provenance.
+      packages: write # Pushes the provenance next to the chart.
+      actions: read # Reads the workflow path.
+    # The SLSA generator verifies the ref it is called with: it must be a release tag, not a commit SHA.
+    uses: slsa-framework/slsa-github-generator/.github/workflows/generator_container_slsa3.yml@v2.1.0 # zizmor: ignore[unpinned-uses]
+    with:
+      image: ghcr.io/projectcapsule/charts/capsule-addon-velero
+      digest: ${{ needs.chart.outputs.digest }}
+      registry-username: ${{ github.actor }}
+    secrets:
+      registry-password: ${{ secrets.GITHUB_TOKEN }}

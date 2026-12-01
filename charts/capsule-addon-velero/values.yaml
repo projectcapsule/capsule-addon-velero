@@ -1,0 +1,87 @@
+# Default values for capsule-addon-velero.
+
+replicaCount: 1
+
+image:
+  repository: ghcr.io/projectcapsule/capsule-addon-velero
+  pullPolicy: IfNotPresent
+  # -- Overrides the image tag whose default is the chart appVersion.
+  tag: ""
+
+imagePullSecrets: []
+nameOverride: ""
+fullnameOverride: ""
+
+serviceAccount:
+  create: true
+  automount: true
+  annotations: {}
+  name: ""
+
+podAnnotations: {}
+
+podSecurityContext:
+  runAsNonRoot: true
+  seccompProfile:
+    type: RuntimeDefault
+
+securityContext:
+  allowPrivilegeEscalation: false
+  readOnlyRootFilesystem: true
+  capabilities:
+    drop:
+      - ALL
+
+resources:
+  requests:
+    cpu: 100m
+    memory: 128Mi
+  limits:
+    memory: 512Mi
+
+livenessProbe:
+  httpGet:
+    path: /healthz
+    port: healthcheck
+readinessProbe:
+  httpGet:
+    path: /readyz
+    port: healthcheck
+
+nodeSelector: {}
+tolerations: []
+affinity: {}
+
+# -- Extra arguments of the manager.
+extraArgs: []
+
+# -- Port of the metrics endpoint.
+metricsBindPort: 8080
+# -- Port of the health probes.
+healthProbeBindPort: 8081
+# -- Concurrent reconciliations of backups, schedules and restores.
+maxConcurrentReconciles: 4
+
+webhooks:
+  # -- Port of the admission webhooks.
+  port: 9443
+  # -- Failure policy of the webhooks guarding the addon API: they are a security barrier, keep Fail.
+  failurePolicy: Fail
+  # -- Validation of the Velero hooks declared on Pods and workloads of Tenant namespaces.
+  hooks:
+    enabled: true
+    failurePolicy: Fail
+  certManager:
+    # -- Issue the serving certificate with cert-manager.
+    enabled: true
+    # -- Existing issuer; a self-signed one is created when empty.
+    issuerRef: {}
+
+rbac:
+  # -- Groups of the Capsule users, allowed to manage the TenantBackupPolicy of the Tenants they own.
+  # The admission webhook restricts each user to the policies of its own Tenants.
+  tenantOwnerGroups:
+    - projectcapsule.dev
+  # -- Aggregate the owner-level backup rights into the built-in "admin" ClusterRole, that Capsule binds
+  # to Tenant owners in their namespaces: owners can then delegate the unit roles to their users.
+  aggregateToAdmin: true

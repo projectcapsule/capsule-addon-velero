@@ -1,0 +1,37 @@
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 14
+    commit-message:
+      prefix: feat
+      include: scope
+    groups:
+      ci:
+        patterns:
+          - "*"
+    ignore:
+      # The make-ko-publish action attaches SBOMs with `cosign attach`, removed in cosign v4:
+      # stay on the cosign-installer major that installs cosign v3.
+      - dependency-name: sigstore/cosign-installer
+        update-types:
+          - version-update:semver-major
+
+  - package-ecosystem: gomod
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 14
+    commit-message:
+      prefix: feat
+      include: scope
+    groups:
+      # client-go, apimachinery, api and controller-runtime only work at matching versions.
+      kubernetes:
+        patterns:
+          - k8s.io/*
+          - sigs.k8s.io/*

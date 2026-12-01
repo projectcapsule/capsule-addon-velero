@@ -1,0 +1,136 @@
+- apiGroups:
+    - ""
+  resources:
+    - groups
+    - serviceaccounts
+    - users
+  verbs:
+    - impersonate
+- apiGroups:
+    - ""
+  resources:
+    - namespaces
+  verbs:
+    - get
+    - list
+    - watch
+- apiGroups:
+    - ""
+  resources:
+    - secrets
+  verbs:
+    - create
+    - delete
+    - get
+    - list
+    - patch
+    - update
+    - watch
+- apiGroups:
+    - authentication.k8s.io
+  resources:
+    - uids
+  verbs:
+    - impersonate
+- apiGroups:
+    - authorization.k8s.io
+  resources:
+    - subjectaccessreviews
+  verbs:
+    - create
+- apiGroups:
+    - backup.capsule.clastix.io
+  resources:
+    - tenantbackupclasses
+    - tenantbackuptransfers
+  verbs:
+    - get
+    - list
+    - watch
+- apiGroups:
+    - backup.capsule.clastix.io
+  resources:
+    - tenantbackuppolicies
+    - tenantrestores
+    - tenantschedules
+    - veleroinstances
+  verbs:
+    - get
+    - list
+    - patch
+    - update
+    - watch
+- apiGroups:
+    - backup.capsule.clastix.io
+  resources:
+    - tenantbackuppolicies/finalizers
+    - tenantbackuppolicies/status
+    - tenantbackups/finalizers
+    - tenantbackups/status
+    - tenantbackuptransfers/status
+    - tenantrestores/finalizers
+    - tenantrestores/status
+    - tenantschedules/finalizers
+    - tenantschedules/status
+    - veleroinstances/finalizers
+    - veleroinstances/status
+  verbs:
+    - get
+    - patch
+    - update
+- apiGroups:
+    - backup.capsule.clastix.io
+  resources:
+    - tenantbackups
+  verbs:
+    - create
+    - delete
+    - get
+    - list
+    - patch
+    - update
+    - watch
+- apiGroups:
+    - capsule.clastix.io
+  resources:
+    - tenants
+  verbs:
+    - get
+    - list
+    - watch
+- apiGroups:
+    - events.k8s.io
+  resources:
+    - events
+  verbs:
+    - create
+    - patch
+- apiGroups:
+    - external-secrets.io
+  resources:
+    - externalsecrets
+  verbs:
+    - create
+    - delete
+    - get
+    - list
+    - patch
+    - update
+    - watch
+- apiGroups:
+    - velero.io
+  resources:
+    - backups
+    - backupstoragelocations
+    - deletebackuprequests
+    - downloadrequests
+    - restores
+    - schedules
+  verbs:
+    - create
+    - delete
+    - get
+    - list
+    - patch
+    - update
+    - watch

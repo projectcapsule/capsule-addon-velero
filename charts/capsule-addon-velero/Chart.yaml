@@ -1,0 +1,13 @@
+apiVersion: v2
+name: capsule-addon-velero
+description: Self-service backup and restore for Capsule Tenants, driving shared Velero instances without exposing cluster-admin privileges.
+type: application
+version: 0.0.0
+appVersion: v0.0.0
+kubeVersion: ">=1.35.0-0"
+keywords:
+  - capsule
+  - velero
+  - backup
+  - multi-tenancy
+home: https://github.com/projectcapsule/capsule-addon-velero

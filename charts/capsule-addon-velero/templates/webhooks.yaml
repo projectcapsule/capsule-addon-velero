@@ -1,0 +1,143 @@
+{{- $root := . }}
+{{- $cainject := printf "%s/%s" .Release.Namespace (include "capsule-addon-velero.certificate" .) }}
+{{- $resources := list "tenantbackups" "tenantschedules" "tenantrestores" "tenantbackuptransfers" "tenantbackuppolicies" }}
+apiVersion: admissionregistration.k8s.io/v1
+kind: MutatingWebhookConfiguration
+metadata:
+  name: {{ include "capsule-addon-velero.fullname" . }}
+  labels:
+    {{- include "capsule-addon-velero.labels" . | nindent 4 }}
+  {{- if .Values.webhooks.certManager.enabled }}
+  annotations:
+    cert-manager.io/inject-ca-from: {{ $cainject }}
+  {{- end }}
+webhooks:
+  # Records the identity of the requester: the controller replays it, a restore never grants more.
+  - name: requester.backup.capsule.clastix.io
+    {{- include "capsule-addon-velero.clientConfig" (dict "root" $root "path" "/mutate-requester") | nindent 4 }}
+    admissionReviewVersions: ["v1"]
+    sideEffects: None
+    failurePolicy: Fail
+    reinvocationPolicy: Never
+    rules:
+      - apiGroups: ["backup.capsule.clastix.io"]
+        apiVersions: ["v1alpha1"]
+        operations: ["CREATE"]
+        resources: {{ toJson $resources }}
+        scope: "*"
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingWebhookConfiguration
+metadata:
+  name: {{ include "capsule-addon-velero.fullname" . }}
+  labels:
+    {{- include "capsule-addon-velero.labels" . | nindent 4 }}
+  {{- if .Values.webhooks.certManager.enabled }}
+  annotations:
+    cert-manager.io/inject-ca-from: {{ $cainject }}
+  {{- end }}
+webhooks:
+  - name: metadata.backup.capsule.clastix.io
+    {{- include "capsule-addon-velero.clientConfig" (dict "root" $root "path" "/validate-metadata") | nindent 4 }}
+    admissionReviewVersions: ["v1"]
+    sideEffects: None
+    failurePolicy: {{ .Values.webhooks.failurePolicy }}
+    rules:
+      - apiGroups: ["backup.capsule.clastix.io"]
+        apiVersions: ["v1alpha1"]
+        operations: ["CREATE", "UPDATE"]
+        resources: {{ toJson $resources }}
+        scope: "*"
+  - name: tenantbackups.backup.capsule.clastix.io
+    {{- include "capsule-addon-velero.clientConfig" (dict "root" $root "path" "/validate-tenantbackup") | nindent 4 }}
+    admissionReviewVersions: ["v1"]
+    sideEffects: None
+    failurePolicy: {{ .Values.webhooks.failurePolicy }}
+    rules:
+      - apiGroups: ["backup.capsule.clastix.io"]
+        apiVersions: ["v1alpha1"]
+        operations: ["CREATE"]
+        resources: ["tenantbackups"]
+        scope: Namespaced
+  - name: tenantschedules.backup.capsule.clastix.io
+    {{- include "capsule-addon-velero.clientConfig" (dict "root" $root "path" "/validate-tenantschedule") | nindent 4 }}
+    admissionReviewVersions: ["v1"]
+    sideEffects: None
+    failurePolicy: {{ .Values.webhooks.failurePolicy }}
+    rules:
+      - apiGroups: ["backup.capsule.clastix.io"]
+        apiVersions: ["v1alpha1"]
+        operations: ["CREATE", "UPDATE"]
+        resources: ["tenantschedules"]
+        scope: Namespaced
+  - name: tenantrestores.backup.capsule.clastix.io
+    {{- include "capsule-addon-velero.clientConfig" (dict "root" $root "path" "/validate-tenantrestore") | nindent 4 }}
+    admissionReviewVersions: ["v1"]
+    sideEffects: None
+    failurePolicy: {{ .Values.webhooks.failurePolicy }}
+    rules:
+      - apiGroups: ["backup.capsule.clastix.io"]
+        apiVersions: ["v1alpha1"]
+        operations: ["CREATE"]
+        resources: ["tenantrestores"]
+        scope: Namespaced
+  - name: tenantbackuptransfers.backup.capsule.clastix.io
+    {{- include "capsule-addon-velero.clientConfig" (dict "root" $root "path" "/validate-tenantbackuptransfer") | nindent 4 }}
+    admissionReviewVersions: ["v1"]
+    sideEffects: None
+    failurePolicy: {{ .Values.webhooks.failurePolicy }}
+    rules:
+      - apiGroups: ["backup.capsule.clastix.io"]
+        apiVersions: ["v1alpha1"]
+        operations: ["CREATE"]
+        resources: ["tenantbackuptransfers"]
+        scope: Namespaced
+  - name: tenantbackuppolicies.backup.capsule.clastix.io
+    {{- include "capsule-addon-velero.clientConfig" (dict "root" $root "path" "/validate-tenantbackuppolicy") | nindent 4 }}
+    admissionReviewVersions: ["v1"]
+    sideEffects: None
+    failurePolicy: {{ .Values.webhooks.failurePolicy }}
+    rules:
+      - apiGroups: ["backup.capsule.clastix.io"]
+        apiVersions: ["v1alpha1"]
+        operations: ["CREATE", "UPDATE", "DELETE"]
+        resources: ["tenantbackuppolicies"]
+        scope: Cluster
+  {{- if .Values.webhooks.hooks.enabled }}
+  # Velero runs Pod hooks with its own rights: declaring one requires exec rights on Pods.
+  # Only objects declaring hooks reach the webhook, filtered by the match condition.
+  - name: hooks.backup.capsule.clastix.io
+    {{- include "capsule-addon-velero.clientConfig" (dict "root" $root "path" "/validate-hooks") | nindent 4 }}
+    admissionReviewVersions: ["v1"]
+    sideEffects: None
+    failurePolicy: {{ .Values.webhooks.hooks.failurePolicy }}
+    namespaceSelector:
+      matchExpressions:
+        - key: capsule.clastix.io/tenant
+          operator: Exists
+    matchConditions:
+      - name: declares-velero-hooks
+        # Keep in sync with webhooks.HooksMatchCondition.
+        expression: |-
+          [
+            has(object.metadata.annotations) ? object.metadata.annotations : {},
+            has(object.spec) && has(object.spec.template) && has(object.spec.template.metadata) && has(object.spec.template.metadata.annotations) ? object.spec.template.metadata.annotations : {},
+            has(object.spec) && has(object.spec.jobTemplate) && has(object.spec.jobTemplate.spec) && has(object.spec.jobTemplate.spec.template) && has(object.spec.jobTemplate.spec.template.metadata) && has(object.spec.jobTemplate.spec.template.metadata.annotations) ? object.spec.jobTemplate.spec.template.metadata.annotations : {}
+          ].exists(a, a.exists(k, k.contains('hook.backup.velero.io/') || k.contains('hook.restore.velero.io/')))
+    rules:
+      - apiGroups: [""]
+        apiVersions: ["v1"]
+        operations: ["CREATE", "UPDATE"]
+        resources: ["pods", "replicationcontrollers"]
+        scope: Namespaced
+      - apiGroups: ["apps"]
+        apiVersions: ["v1"]
+        operations: ["CREATE", "UPDATE"]
+        resources: ["deployments", "statefulsets", "daemonsets", "replicasets"]
+        scope: Namespaced
+      - apiGroups: ["batch"]
+        apiVersions: ["v1"]
+        operations: ["CREATE", "UPDATE"]
+        resources: ["jobs", "cronjobs"]
+        scope: Namespaced
+  {{- end }}

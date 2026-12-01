@@ -1,0 +1,113 @@
+# capsule-addon-velero
+
+Self-service backup and restore for [Capsule](https://projectcapsule.dev) Tenants, on top of shared
+[Velero](https://velero.io) instances, without ever exposing the cluster-admin privileges Velero requires.
+
+Tenants never talk to Velero. They declare backups, schedules and restores in their namespaces; the
+addon checks every request through two independent barriers, translates it into Velero orders and
+runs it on the Velero instance the Tenant is placed on. Each Tenant has its own storage location and
+credentials, sourced from OpenBao through the External Secrets Operator.
+
+Targets: Capsule 0.14, Velero 1.18.3+, Kubernetes 1.35 to 1.37; reference environment OpenStack Epoxy
+(Cinder CSI, S3-compatible Swift).
+
+## Components
+
+| Binary | Role |
+| --- | --- |
+| `cmd/manager` | Controllers and admission webhooks. |
+| `cmd/velero-plugin` | Velero plugin (`capsule.clastix.io/backup-scope`, `capsule.clastix.io/restore-scope`): item-by-item scope enforcement, Secret filtering, mappings, and replay of every restored item as the requester. |
+| `cmd/kubectl-capsule_backup` | `kubectl capsule-backup`, everyday command-line use. |
+
+## API (`backup.capsule.clastix.io/v1alpha1`)
+
+| Kind | Scope | Who | Purpose |
+| --- | --- | --- | --- |
+| `VeleroInstance` | Cluster | Platform admin | A shared Velero server (shard), its capacity and its repository key. |
+| `TenantBackupClass` | Cluster | Platform admin | The service frame: retention, frequency, concurrency, storage modes, Secret modes, volume methods, hooks. |
+| `TenantBackupPolicy` | Cluster, named after the Tenant | Tenant owners | The class chosen for the Tenant, narrowed: storage, Secret mode per namespace, retention, hooks. |
+| `TenantBackup` | Namespaced | Tenant users | An on-demand backup of namespaces of the Tenant. Scheduled and storage-synced backups appear as mirrored `TenantBackup`s. |
+| `TenantSchedule` | Namespaced | Tenant users | A recurring backup. |
+| `TenantRestore` | Namespaced | Tenant users | A restore, always preceded by a dry run listing conflicts. |
+| `TenantBackupTransfer` | Namespaced | Tenant owners | The offer of a backup to another Tenant, accepted by an owner of that Tenant through a `TenantRestore`. |
+
+Each level only narrows the level above: class, then owner policy, then request. See `examples/`.
+
+## How isolation is enforced
+
+| Risk | First barrier | Second barrier |
+| --- | --- | --- |
+| Reaching another Tenant's data | Admission: namespaces must belong to the Tenant, and the requester needs the right on every namespace in scope (SubjectAccessReview). | The controller derives the scope from the Tenant status; the plugin checks every item against the scope and, independently, the namespace's Tenant label and owner reference. |
+| Forged backup metadata in a Tenant-controlled bucket | Synced backups are trusted only when read from the storage location of the Tenant they claim. | The restore controller checks the same before any restore. |
+| A restore granting more than the requester holds | The dry run reads conflicts with the requester's rights; resources it cannot create are excluded. Missing namespaces are created only for Tenant owners, by impersonating them, with the Tenant label and owner reference: Capsule adopts them and applies every rule of a namespace created by an owner. | The plugin replays each restored item as a server-side dry-run create as the requester: RBAC and every admission rule, Capsule's included, apply. |
+| Bypassing rights through a hook | Declaring Velero hooks on Pods or workload templates requires `create pods/exec`, a policy enabling hooks, and a timeout within the class. | Init restore hooks are refused (they inject containers). |
+| Network pivot through bring-your-own storage | HTTPS only; the endpoint must resolve to public addresses (or allowed CIDRs) at admission. | Checked again before every use (DNS rebinding). |
+| Saturation by one Tenant | Per-Tenant concurrency and schedule frequency caps. | Per-instance concurrency cap and spread across instances. |
+
+Regenerated objects are never backed up nor restored: ServiceAccount tokens, Secrets managed by ESO or
+cert-manager (their sources are), and objects Capsule distributes. RoleBindings are never transferred
+between Tenants, and Secrets only on explicit request.
+
+## Roles
+
+Fourteen unit ClusterRoles (`capsule-backup:backups-view`, `backups-create`, `backups-delete`,
+`schedules-view`, `schedules-edit`, `schedules-delete`, `restores-view`, `restores-create`,
+`restores-delete`, `restores-overwrite`, `secrets-widen`, `transfers-view`, `transfers-manage`,
+`transfers-accept`) and four aggregated ones (`viewer`, `operator`, `maintainer`, `owner`). The `owner`
+bundle aggregates into `admin`, which Capsule binds to Tenant owners: owners can then delegate any unit
+role in their namespaces. `capsule-backup:tenant-policy-editor` lets Capsule users manage the policy of
+the Tenants they own; `capsule-backup:platform-admin` manages instances and classes.
+
+## Installation
+
+Prerequisites: Capsule, cert-manager, the External Secrets Operator with a store backed by OpenBao, and
+one or more Velero instances deployed with the official chart.
+
+```sh
+helm install capsule-addon-velero charts/capsule-addon-velero -n capsule-system
+```
+
+The addon needs no Capsule privilege: it creates the namespaces of a restore by impersonating the
+requester, a Tenant owner.
+
+Add the plugin to every Velero instance (Velero chart values):
+
+```yaml
+initContainers:
+  - name: capsule-velero-plugin
+    image: ghcr.io/projectcapsule/capsule-addon-velero-plugin:<version>
+    volumeMounts:
+      - name: plugins
+        mountPath: /target
+```
+
+The Velero ServiceAccount must be allowed to impersonate users, groups and ServiceAccounts (the default
+cluster-admin binding of the Velero chart is enough).
+
+## Usage
+
+```sh
+kubectl capsule-backup create backup before-upgrade -n acme-prod --include-namespaces acme-prod,acme-dev --wait
+kubectl capsule-backup create restore clone -n acme-prod --from-backup before-upgrade \
+  --namespace-mapping acme-prod:acme-staging --dry-run --wait
+kubectl capsule-backup describe restore clone -n acme-prod
+```
+
+## Development
+
+```sh
+make build       # the three binaries in bin/
+make test        # unit tests, with the race detector
+make envtest     # CRDs, defaults and CEL rules against a real API server
+make lint        # golangci-lint
+make manifests   # CRDs and manager ClusterRole of the chart
+make verify      # everything above, plus chart lint and generated files check
+```
+
+## Status
+
+Version 1 of the delivery path: backup and restore (same namespace, other namespace, other Tenant on the
+same cluster, same Tenant on another cluster), one repository key per Velero instance, declarative API and
+kubectl plugin. Not implemented yet: per-Tenant encryption key and key-generation migration (version 1.x,
+requires Velero PR #10451), cross-Tenant restore on another cluster and Headlamp interface (version 2),
+recovery quota allowance, notifications, automatic restore tests and per-Tenant metrics.

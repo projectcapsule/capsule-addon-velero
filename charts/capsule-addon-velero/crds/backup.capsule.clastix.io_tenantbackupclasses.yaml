@@ -1,0 +1,427 @@
+---
+apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata:
+  annotations:
+    controller-gen.kubebuilder.io/version: v0.21.0
+  name: tenantbackupclasses.backup.capsule.clastix.io
+spec:
+  group: backup.capsule.clastix.io
+  names:
+    kind: TenantBackupClass
+    listKind: TenantBackupClassList
+    plural: tenantbackupclasses
+    shortNames:
+    - tbc
+    singular: tenantbackupclass
+  scope: Cluster
+  versions:
+  - additionalPrinterColumns:
+    - jsonPath: .spec.storage.defaultMode
+      name: Storage
+      type: string
+    - jsonPath: .spec.secrets.defaultMode
+      name: Secrets
+      type: string
+    - jsonPath: .spec.retention.default
+      name: Retention
+      type: string
+    - jsonPath: .spec.retention.max
+      name: Max retention
+      type: string
+    - jsonPath: .spec.hooks.allowed
+      name: Hooks
+      type: boolean
+    - jsonPath: .metadata.creationTimestamp
+      name: Age
+      type: date
+    name: v1alpha1
+    schema:
+      openAPIV3Schema:
+        description: |-
+          TenantBackupClass is a backup service class published by the platform administrator.
+          Tenant owners pick one, much like a StorageClass.
+        properties:
+          apiVersion:
+            description: |-
+              APIVersion defines the versioned schema of this representation of an object.
+              Servers should convert recognized schemas to the latest internal value, and
+              may reject unrecognized values.
+              More info: https://git.k8s.io/community/contributors/devel/sig-architecture/api-conventions.md#resources
+            type: string
+          kind:
+            description: |-
+              Kind is a string value representing the REST resource this object represents.
+              Servers may infer this from the endpoint the client submits requests to.
+              Cannot be updated.
+              In CamelCase.
+              More info: https://git.k8s.io/community/contributors/devel/sig-architecture/api-conventions.md#types-kinds
+            type: string
+          metadata:
+            type: object
+          spec:
+            description: |-
+              TenantBackupClassSpec is the service frame published by the platform administrator.
+              Every level below (Tenant owner, Tenant user) can only narrow what the class allows.
+            properties:
+              concurrency:
+                default: {}
+                description: ConcurrencyBounds caps the operations a single Tenant
+                  can run at once.
+                properties:
+                  maxOperationsPerTenant:
+                    default: 2
+                    description: Maximum number of backups and restores of a Tenant
+                      in progress at the same time.
+                    format: int32
+                    minimum: 1
+                    type: integer
+                type: object
+              hooks:
+                default: {}
+                description: HookBounds frames the use of Velero hooks.
+                properties:
+                  allowed:
+                    description: |-
+                      Allows Tenants to declare Velero backup and restore hooks through Pod annotations.
+                      When false, any hook annotation is refused at admission.
+                    type: boolean
+                  maxTimeout:
+                    default: 10m
+                    description: Maximum timeout of a hook.
+                    type: string
+                type: object
+              instanceSelector:
+                description: |-
+                  Selects the VeleroInstances which may host Tenants of this class.
+                  An empty selector selects every instance.
+                properties:
+                  matchExpressions:
+                    description: matchExpressions is a list of label selector requirements.
+                      The requirements are ANDed.
+                    items:
+                      description: |-
+                        A label selector requirement is a selector that contains values, a key, and an operator that
+                        relates the key and values.
+                      properties:
+                        key:
+                          description: key is the label key that the selector applies
+                            to.
+                          type: string
+                        operator:
+                          description: |-
+                            operator represents a key's relationship to a set of values.
+                            Valid operators are In, NotIn, Exists and DoesNotExist.
+                          type: string
+                        values:
+                          description: |-
+                            values is an array of string values. If the operator is In or NotIn,
+                            the values array must be non-empty. If the operator is Exists or DoesNotExist,
+                            the values array must be empty. This array is replaced during a strategic
+                            merge patch.
+                          items:
+                            type: string
+                          type: array
+                          x-kubernetes-list-type: atomic
+                      required:
+                      - key
+                      - operator
+                      type: object
+                    type: array
+                    x-kubernetes-list-type: atomic
+                  matchLabels:
+                    additionalProperties:
+                      type: string
+                    description: |-
+                      matchLabels is a map of {key,value} pairs. A single {key,value} in the matchLabels
+                      map is equivalent to an element of matchExpressions, whose key field is "key", the
+                      operator is "In", and the values array contains only "value". The requirements are ANDed.
+                    type: object
+                type: object
+                x-kubernetes-map-type: atomic
+              retention:
+                default: {}
+                description: RetentionBounds frames how long backups are kept.
+                properties:
+                  default:
+                    default: 720h
+                    description: Retention applied when neither the owner nor the
+                      user sets one.
+                    type: string
+                  max:
+                    default: 2160h
+                    description: Maximum retention a Tenant can request.
+                    type: string
+                type: object
+                x-kubernetes-validations:
+                - message: default retention cannot exceed the maximum
+                  rule: '!has(self.default) || !has(self.max) || duration(self.default)
+                    <= duration(self.max)'
+              scheduling:
+                default: {}
+                description: SchedulingBounds caps the frequency of scheduled backups.
+                properties:
+                  maxSchedulesPerTenant:
+                    default: 10
+                    description: Maximum number of schedules per Tenant.
+                    format: int32
+                    minimum: 0
+                    type: integer
+                  minInterval:
+                    default: 1h
+                    description: Minimum interval between two runs of a schedule.
+                    type: string
+                type: object
+              secrets:
+                default: {}
+                description: SecretsBounds frames which Secret modes Tenants may use.
+                properties:
+                  allowedModes:
+                    default:
+                    - include
+                    - esoOnly
+                    - exclude
+                    items:
+                      description: |-
+                        SecretsMode governs which application Secrets leave the cluster.
+
+                          - include: Secrets are backed up, protected by server-side bucket encryption.
+                          - esoOnly: only ExternalSecret definitions are backed up, values are regenerated by ESO from OpenBao.
+                          - exclude: no Secret is backed up.
+
+                        In every mode, Secrets regenerated automatically (ESO, cert-manager) are replaced by
+                        their source definition, and ServiceAccount tokens are never backed up.
+                      enum:
+                      - include
+                      - esoOnly
+                      - exclude
+                      type: string
+                    minItems: 1
+                    type: array
+                  defaultMode:
+                    default: include
+                    description: |-
+                      SecretsMode governs which application Secrets leave the cluster.
+
+                        - include: Secrets are backed up, protected by server-side bucket encryption.
+                        - esoOnly: only ExternalSecret definitions are backed up, values are regenerated by ESO from OpenBao.
+                        - exclude: no Secret is backed up.
+
+                      In every mode, Secrets regenerated automatically (ESO, cert-manager) are replaced by
+                      their source definition, and ServiceAccount tokens are never backed up.
+                    enum:
+                    - include
+                    - esoOnly
+                    - exclude
+                    type: string
+                type: object
+              storage:
+                default: {}
+                description: StorageBounds frames where Tenant backups are stored.
+                properties:
+                  allowedModes:
+                    default:
+                    - s3
+                    items:
+                      description: |-
+                        StorageMode selects where the backups of a Tenant are stored.
+
+                          - s3: generic S3 mode, a bucket per Tenant on the platform object storage.
+                          - openstack: native OpenStack mode, a Swift container per Tenant.
+                          - bringYourOwn: an S3-compatible storage provided by the Tenant.
+                      enum:
+                      - s3
+                      - openstack
+                      - bringYourOwn
+                      type: string
+                    minItems: 1
+                    type: array
+                  bringYourOwn:
+                    description: Frame of the storage provided by Tenants.
+                    properties:
+                      allowedCIDRs:
+                        description: |-
+                          Networks a Tenant endpoint may resolve to, besides public addresses.
+                          Private, loopback, link-local and other special-purpose addresses are refused unless listed here.
+                        items:
+                          type: string
+                        type: array
+                      deniedCIDRs:
+                        description: Networks always refused, even when public.
+                        items:
+                          type: string
+                        type: array
+                      provider:
+                        default: velero.io/aws
+                        description: Velero object store provider used for Tenant
+                          storage; it must be S3-compatible.
+                        type: string
+                    type: object
+                  credentials:
+                    description: |-
+                      Per-Tenant credentials of the platform object storage, read from OpenBao by ESO.
+                      The remote key is a template, e.g. "capsule-velero/{{ .Tenant }}/storage", so that
+                      every Tenant gets credentials limited to its own bucket.
+                    properties:
+                      property:
+                        description: Property of the remote secret holding the value.
+                        type: string
+                      refreshInterval:
+                        default: 1h
+                        description: How often ESO refreshes the value.
+                        type: string
+                      remoteKey:
+                        description: |-
+                          Key of the secret in the store.
+                          For Tenant credentials, it is a Go template rendered with .Tenant and .Instance.
+                        minLength: 1
+                        type: string
+                      secretStoreRef:
+                        description: Store backed by OpenBao.
+                        properties:
+                          kind:
+                            default: ClusterSecretStore
+                            enum:
+                            - SecretStore
+                            - ClusterSecretStore
+                            type: string
+                          name:
+                            minLength: 1
+                            type: string
+                        required:
+                        - name
+                        type: object
+                    required:
+                    - remoteKey
+                    - secretStoreRef
+                    type: object
+                  defaultMode:
+                    default: s3
+                    description: |-
+                      StorageMode selects where the backups of a Tenant are stored.
+
+                        - s3: generic S3 mode, a bucket per Tenant on the platform object storage.
+                        - openstack: native OpenStack mode, a Swift container per Tenant.
+                        - bringYourOwn: an S3-compatible storage provided by the Tenant.
+                    enum:
+                    - s3
+                    - openstack
+                    - bringYourOwn
+                    type: string
+                  openstack:
+                    description: Platform object storage used in openstack mode.
+                    properties:
+                      bucketTemplate:
+                        default: '{{ .Tenant }}'
+                        description: Template of the bucket (Swift container) name,
+                          rendered with .Tenant and .Instance.
+                        type: string
+                      caCert:
+                        description: CA bundle of the object storage endpoint.
+                        format: byte
+                        type: string
+                      config:
+                        additionalProperties:
+                          type: string
+                        description: Provider configuration of the BackupStorageLocation,
+                          e.g. region or s3Url.
+                        type: object
+                      prefix:
+                        description: Prefix inside the bucket.
+                        type: string
+                      provider:
+                        description: Velero object store provider, e.g. velero.io/aws
+                          or community.openstack.org/openstack.
+                        minLength: 1
+                        type: string
+                    required:
+                    - provider
+                    type: object
+                  s3:
+                    description: Platform object storage used in s3 mode.
+                    properties:
+                      bucketTemplate:
+                        default: '{{ .Tenant }}'
+                        description: Template of the bucket (Swift container) name,
+                          rendered with .Tenant and .Instance.
+                        type: string
+                      caCert:
+                        description: CA bundle of the object storage endpoint.
+                        format: byte
+                        type: string
+                      config:
+                        additionalProperties:
+                          type: string
+                        description: Provider configuration of the BackupStorageLocation,
+                          e.g. region or s3Url.
+                        type: object
+                      prefix:
+                        description: Prefix inside the bucket.
+                        type: string
+                      provider:
+                        description: Velero object store provider, e.g. velero.io/aws
+                          or community.openstack.org/openstack.
+                        minLength: 1
+                        type: string
+                    required:
+                    - provider
+                    type: object
+                type: object
+              volumes:
+                default: {}
+                description: VolumeBounds frames how volumes are protected.
+                properties:
+                  allowedMethods:
+                    default:
+                    - csiDataMover
+                    - fileSystem
+                    - none
+                    items:
+                      description: |-
+                        VolumeMethod selects how volume contents are protected.
+
+                          - csiDataMover: CSI snapshot copied by the Kopia data mover into the Tenant storage (default),
+                            so that the backup survives the loss of the primary storage.
+                          - fileSystem: file-by-file copy, for volumes without snapshot support.
+                          - none: volume contents are not backed up.
+                      enum:
+                      - csiDataMover
+                      - fileSystem
+                      - none
+                      type: string
+                    minItems: 1
+                    type: array
+                  defaultMethod:
+                    default: csiDataMover
+                    description: |-
+                      VolumeMethod selects how volume contents are protected.
+
+                        - csiDataMover: CSI snapshot copied by the Kopia data mover into the Tenant storage (default),
+                          so that the backup survives the loss of the primary storage.
+                        - fileSystem: file-by-file copy, for volumes without snapshot support.
+                        - none: volume contents are not backed up.
+                    enum:
+                    - csiDataMover
+                    - fileSystem
+                    - none
+                    type: string
+                  itemOperationTimeout:
+                    default: 4h
+                    description: Timeout of asynchronous item operations, such as
+                      data mover uploads.
+                    type: string
+                  resourcePolicy:
+                    description: |-
+                      Name of a Velero resource policies ConfigMap, present in the namespace of every
+                      selected VeleroInstance, applied to every backup of the class.
+                      Use it to fall back to file-system copy for drivers without snapshot support.
+                    type: string
+                type: object
+            type: object
+        required:
+        - metadata
+        - spec
+        type: object
+    served: true
+    storage: true
+    subresources: {}
