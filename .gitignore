@@ -34,3 +34,7 @@ go.work.sum
 # Local tooling
 bin/
 dist/
+
+# CycloneDX SBOMs the release workflow writes into the checkout after each image: the next ko build
+# must see a clean tree, or ko warns and Go stamps the binary as modified (vcs.modified=true).
+*-bom.cdx.json
