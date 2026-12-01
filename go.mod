@@ -5,7 +5,7 @@ go 1.26.4
 require (
 	github.com/evanphx/json-patch/v5 v5.9.11
 	github.com/google/cel-go v0.31.0
-	github.com/netresearch/go-cron v0.15.0
+	github.com/netresearch/go-cron v0.19.0
 	github.com/projectcapsule/capsule v0.14.6
 	github.com/sirupsen/logrus v1.9.4
 	github.com/spf13/cobra v1.10.2
