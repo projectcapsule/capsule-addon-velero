@@ -15,6 +15,16 @@ description: Install the addon with Helm and load its plugin into every shared V
 - One or more Velero instances deployed with the official chart, running Velero 1.18.3 or later:
   the chart can default to an older release, so set `image.tag`. The first instance installs the
   Velero CRDs: install the following ones with `helm install --skip-crds`, or the CRDs conflict.
+- For the volume contents of the Tenants, the instances need what Velero itself needs. The addon
+  deploys none of it:
+  - the node agent (`deployNodeAgent: true` in the Velero chart), for the `csiDataMover` and
+    `fileSystem` volume methods;
+  - for `csiDataMover`, the external-snapshotter CRDs and a CSI driver with a `VolumeSnapshotClass`
+    labelled `velero.io/csi-volumesnapshot-class: "true"`.
+
+  See the Velero documentation on [CSI snapshot data movement](https://velero.io/docs/main/csi-snapshot-data-movement/).
+  Without them, backups still capture the Kubernetes objects, and a class can allow only
+  `volumes.allowedMethods: [none]`.
 
 ## Install the addon
 

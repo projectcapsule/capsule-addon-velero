@@ -130,7 +130,7 @@ import Modal from 'bootstrap/js/dist/modal';
           }
           addClass(searchResultSelected, 'selected');
         } else {
-          index = 0;
+          index = len;
           searchResultSelected = searchResults.getElementsByTagName('article')[len];
           addClass(searchResultSelected, 'selected');
         }
