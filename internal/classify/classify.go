@@ -46,8 +46,9 @@ var (
 	certManagerAnnotations = []string{
 		"cert-manager.io/certificate-name",
 	}
+	// capsulemeta.ManagedByCapsuleLabel is left out: Capsule sets it on every object of a Tenant
+	// namespace, whoever created it.
 	capsuleLabels = []string{
-		capsulemeta.ManagedByCapsuleLabel,
 		capsulemeta.NewManagedByCapsuleLabel,
 		capsulemeta.RolebindingLabel,
 		capsulemeta.ResourceQuotaLabel,
@@ -63,6 +64,19 @@ func IsSecret(u *unstructured.Unstructured) bool {
 	gvk := u.GroupVersionKind()
 
 	return gvk.Group == "" && gvk.Kind == "Secret"
+}
+
+// AlwaysPresent reports whether Kubernetes creates the object in every namespace: finding it in
+// a target namespace is not a conflict.
+func AlwaysPresent(group, kind, name string) bool {
+	switch {
+	case group == "" && kind == "ConfigMap":
+		return name == "kube-root-ca.crt"
+	case group == "" && kind == "ServiceAccount":
+		return name == "default"
+	default:
+		return false
+	}
 }
 
 // Regenerated tells whether the object is regenerated automatically, and why.

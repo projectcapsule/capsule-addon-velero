@@ -176,10 +176,12 @@ type Backup struct {
 	Unrebuildable v1alpha1.UnrebuildableSecretsPolicy
 }
 
-// AnySecretsIncluded reports whether at least one namespace backs up Secrets values.
-func (b *Backup) AnySecretsIncluded() bool {
+// AnySecretsInspected reports whether the plugin must see the Secrets of at least one namespace:
+// the ones that back up their values, and the ones that must tell ESO-managed Secrets from the
+// Secrets ESO cannot rebuild.
+func (b *Backup) AnySecretsInspected() bool {
 	for _, m := range b.SecretsModes {
-		if m == v1alpha1.SecretsModeInclude {
+		if m == v1alpha1.SecretsModeInclude || m == v1alpha1.SecretsModeESOOnly {
 			return true
 		}
 	}

@@ -52,6 +52,12 @@ func TestRegenerated(t *testing.T) {
 		"capsule rolebinding": {obj: obj("rbac.authorization.k8s.io/v1", "RoleBinding", func(u *unstructured.Unstructured) {
 			u.SetLabels(map[string]string{"capsule.clastix.io/role-binding": "abc"})
 		}), want: classify.Capsule},
+		"configmap labelled by the Capsule webhook": {obj: obj("v1", "ConfigMap", func(u *unstructured.Unstructured) {
+			u.SetLabels(map[string]string{"capsule.clastix.io/managed-by": "acme", "projectcapsule.dev/tenant": "acme"})
+		}), want: classify.None},
+		"capsule controller object": {obj: obj("v1", "ResourceQuota", func(u *unstructured.Unstructured) {
+			u.SetLabels(map[string]string{"projectcapsule.dev/managed-by": "controller"})
+		}), want: classify.Capsule},
 		"capsule owned quota": {obj: obj("v1", "ResourceQuota", func(u *unstructured.Unstructured) {
 			u.SetOwnerReferences(ownerRefs{{APIVersion: "capsule.clastix.io/v1beta2", Kind: "Tenant", Name: "acme", UID: "1"}}.refs())
 		}), want: classify.Capsule},
@@ -65,5 +71,24 @@ func TestRegenerated(t *testing.T) {
 				t.Fatalf("got %q, want %q", got, tc.want)
 			}
 		})
+	}
+}
+
+func TestAlwaysPresent(t *testing.T) {
+	t.Parallel()
+
+	for _, tc := range []struct {
+		group, kind, name string
+		want              bool
+	}{
+		{"", "ConfigMap", "kube-root-ca.crt", true},
+		{"", "ServiceAccount", "default", true},
+		{"", "ConfigMap", "app", false},
+		{"", "ServiceAccount", "builder", false},
+		{"example.com", "ConfigMap", "kube-root-ca.crt", false},
+	} {
+		if got := classify.AlwaysPresent(tc.group, tc.kind, tc.name); got != tc.want {
+			t.Fatalf("AlwaysPresent(%q, %q, %q) = %v, want %v", tc.group, tc.kind, tc.name, got, tc.want)
+		}
 	}
 }

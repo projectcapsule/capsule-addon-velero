@@ -60,8 +60,8 @@ type BackupInput struct {
 // BackupSpec builds the spec of a Velero backup.
 func BackupSpec(in *BackupInput) velerov1.BackupSpec {
 	excluded := append(slices.Clone(in.Spec.ExcludedResources), AlwaysExcluded...)
-	if !in.Effective.AnySecretsIncluded() {
-		// No namespace backs up Secret values: let Velero skip them altogether.
+	if !in.Effective.AnySecretsInspected() {
+		// Every namespace excludes Secrets: let Velero skip them altogether.
 		// Otherwise, the plugin filters Secrets namespace by namespace.
 		excluded = append(excluded, "secrets")
 	}

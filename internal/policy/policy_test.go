@@ -145,7 +145,7 @@ func TestResolveBackup(t *testing.T) {
 			t.Fatalf("unexpected secrets modes: %v", got.SecretsModes)
 		}
 
-		if len(got.Widened) != 0 || !got.AnySecretsIncluded() {
+		if len(got.Widened) != 0 || !got.AnySecretsInspected() {
 			t.Fatalf("unexpected widening: %v", got.Widened)
 		}
 	})
@@ -163,7 +163,7 @@ func TestResolveBackup(t *testing.T) {
 		}
 
 		got, _ = policy.ResolveBackup(c, p, &v1alpha1.TenantBackupSpec{SecretsMode: v1alpha1.SecretsModeExclude}, []string{"acme-prod", "acme-dev"})
-		if len(got.Widened) != 0 || got.AnySecretsIncluded() {
+		if len(got.Widened) != 0 || got.AnySecretsInspected() {
 			t.Fatalf("exclude must narrow every namespace: %+v", got)
 		}
 	})
