@@ -24,6 +24,10 @@ HELM           ?= $(LOCALBIN)/helm
 KO             ?= $(LOCALBIN)/ko
 YQ             ?= $(LOCALBIN)/yq
 SETUP_ENVTEST  ?= $(LOCALBIN)/setup-envtest
+CRDOC          ?= $(LOCALBIN)/crdoc
+HUGO           ?= $(LOCALBIN)/hugo
+LYCHEE         ?= $(LOCALBIN)/lychee
+NODE_DIR       ?= $(LOCALBIN)/node-$(NODE_VERSION)
 
 CONTROLLER_GEN_VERSION ?= v0.21.0
 GOLANGCI_LINT_VERSION  ?= v2.13.2
@@ -31,6 +35,19 @@ HELM_VERSION           ?= v4.1.1
 KO_VERSION             ?= v0.18.1
 YQ_VERSION             ?= v4.44.2
 ENVTEST_K8S_VERSION    ?= 1.36.0
+
+CRDOC_VERSION          ?= v0.6.4
+HUGO_VERSION           ?= 0.167.0
+LYCHEE_VERSION         ?= v0.24.2
+NODE_VERSION           ?= v24.21.0
+
+DOCS          := docs
+DOCS_BASE_URL ?= https://velero.addons.projectcapsule.dev/
+# The npm scripts of the documentation call hugo, and npm needs node: both come from bin/.
+DOCS_PATH     := $(NODE_DIR)/bin:$(LOCALBIN):$(PATH)
+
+# Release archives of the documentation tools, for linux on amd64 or arm64.
+GOARCH_LINUX := $(if $(filter aarch64 arm64,$(shell uname -m)),arm64,amd64)
 
 help: ## Display this help.
 	@awk 'BEGIN {FS = ":.*##"; printf "\nUsage:\n  make \033[36m<target>\033[0m\n"} /^[a-zA-Z_0-9-]+:.*?##/ { printf "  \033[36m%-15s\033[0m %s\n", $$1, $$2 } /^##@/ { printf "\n\033[1m%s\033[0m\n", substr($$0, 5) } ' $(MAKEFILE_LIST)
@@ -65,7 +82,7 @@ chart-lint: $(HELM) ## Lint and render the Helm chart.
 	$(HELM) template capsule-addon-velero $(CHART) --namespace capsule-system > /dev/null
 
 .PHONY: verify
-verify: manifests lint test envtest chart-lint ## Everything CI runs.
+verify: manifests lint test envtest chart-lint docs-check ## Everything CI runs.
 	git diff --exit-code -- api $(CHART)
 
 ##@ Build
@@ -114,6 +131,39 @@ chart: $(HELM) $(YQ) ## Package the Helm chart for the current version.
 	$(YQ) -i ".appVersion = \"$(VERSION)\" | .version = (.appVersion | sub(\"^v\"; \"\"))" $(CHART)/Chart.yaml
 	$(HELM) package $(CHART) --destination ./dist
 
+##@ Documentation
+
+.PHONY: docs-install
+docs-install: $(NODE_DIR) ## Install the locked Doks theme and asset dependencies.
+	cd $(DOCS) && PATH="$(DOCS_PATH)" npm ci --ignore-scripts --no-audit --no-fund
+
+.PHONY: docs-generate
+docs-generate: $(CRDOC) ## Generate the API reference of the documentation from the chart CRDs.
+	$(CRDOC) --resources $(CHART)/crds --template frontmatter.tmpl --toc $(DOCS)/api-reference.yaml --output $(DOCS)/content/docs/reference/api.md
+
+.PHONY: docs-build
+docs-build: docs-install docs-generate $(HUGO) ## Build the documentation into dist/docs.
+	cd $(DOCS) && PATH="$(DOCS_PATH)" npm run build -- --baseURL "$(DOCS_BASE_URL)"
+
+.PHONY: docs-serve
+docs-serve: docs-install docs-generate $(HUGO) ## Preview the documentation at http://localhost:1313 with live reload.
+	cd $(DOCS) && PATH="$(DOCS_PATH)" npm run dev -- --baseURL http://localhost:1313/
+
+# Builds the site at the root of a host and under a subpath (GitHub Pages of the repository),
+# then checks every internal link and fragment offline.
+.PHONY: docs-check
+docs-check: docs-install $(CRDOC) $(HUGO) $(LYCHEE) ## Check the API reference for drift, and the links at root and subpath URLs.
+	reference="$$(mktemp)"; trap 'rm -f "$$reference"' EXIT; \
+	$(CRDOC) --resources $(CHART)/crds --template frontmatter.tmpl --toc $(DOCS)/api-reference.yaml --output "$$reference"; \
+	diff -u $(DOCS)/content/docs/reference/api.md "$$reference" || { echo 'API reference is stale: run make docs-generate.' >&2; exit 1; }
+	scratch="$$(mktemp -d)"; trap 'rm -rf "$$scratch"' EXIT; \
+	for prefix in '' capsule-addon-velero; do \
+		site="$$scratch/$${prefix:-root}"; \
+		(cd $(DOCS) && PATH="$(DOCS_PATH)" npm run build -- --baseURL "https://projectcapsule.github.io/$${prefix:+$$prefix/}" --destination "$$site/$$prefix") || exit 1; \
+		$(LYCHEE) --offline --include-fragments --index-files index.html --no-progress --root-dir "$$site" \
+			--remap "^https://projectcapsule[.]github[.]io/(.*) file://$$site/\$$1" "$$site/$$prefix/**/*.html" || exit 1; \
+	done
+
 ##@ Tools
 
 $(CONTROLLER_GEN): $(LOCALBIN)
@@ -133,3 +183,37 @@ $(YQ): $(LOCALBIN)
 
 $(SETUP_ENVTEST): $(LOCALBIN)
 	test -s $@ || GOBIN=$(LOCALBIN) go install sigs.k8s.io/controller-runtime/tools/setup-envtest@latest
+
+$(CRDOC): $(LOCALBIN)
+	test -s $@ || GOBIN=$(LOCALBIN) go install fybrik.io/crdoc@$(CRDOC_VERSION)
+
+# The archives below are checked against the checksums published with the release.
+$(HUGO): $(LOCALBIN)
+	test -s $@ || { \
+		archive=hugo_extended_$(HUGO_VERSION)_linux-$(GOARCH_LINUX).tar.gz; \
+		base=https://github.com/gohugoio/hugo/releases/download/v$(HUGO_VERSION); \
+		tmp="$$(mktemp -d)"; trap 'rm -rf "$$tmp"' EXIT; \
+		curl -fsSL --output-dir "$$tmp" -O "$$base/$$archive" -O "$$base/hugo_$(HUGO_VERSION)_checksums.txt" && \
+		(cd "$$tmp" && grep " $$archive$$" hugo_$(HUGO_VERSION)_checksums.txt | sha256sum -c - >&2) && \
+		tar -xzf "$$tmp/$$archive" -C $(LOCALBIN) hugo; \
+	}
+
+$(LYCHEE): $(LOCALBIN)
+	test -s $@ || { \
+		archive=lychee-$(if $(filter arm64,$(GOARCH_LINUX)),aarch64,x86_64)-unknown-linux-gnu.tar.gz; \
+		base=https://github.com/lycheeverse/lychee/releases/download/lychee-$(LYCHEE_VERSION); \
+		tmp="$$(mktemp -d)"; trap 'rm -rf "$$tmp"' EXIT; \
+		curl -fsSL --output-dir "$$tmp" -O "$$base/$$archive" -O "$$base/$$archive.sha256" && \
+		(cd "$$tmp" && sha256sum -c "$$archive.sha256" >&2) && \
+		tar -xzf "$$tmp/$$archive" -C $(LOCALBIN) --strip-components=1 --wildcards '*/lychee'; \
+	}
+
+$(NODE_DIR): $(LOCALBIN)
+	test -d $@ || { \
+		archive=node-$(NODE_VERSION)-linux-$(if $(filter arm64,$(GOARCH_LINUX)),arm64,x64).tar.xz; \
+		base=https://nodejs.org/dist/$(NODE_VERSION); \
+		tmp="$$(mktemp -d)"; trap 'rm -rf "$$tmp"' EXIT; \
+		curl -fsSL --output-dir "$$tmp" -O "$$base/$$archive" -O "$$base/SHASUMS256.txt" && \
+		(cd "$$tmp" && grep " $$archive$$" SHASUMS256.txt | sha256sum -c - >&2) && \
+		mkdir $@ && tar -xJf "$$tmp/$$archive" -C $@ --strip-components=1; \
+	}

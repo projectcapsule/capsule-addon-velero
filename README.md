@@ -9,6 +9,8 @@ runs it on the Velero instance the Tenant is placed on. Each Tenant has its own 
 credentials: limited to its bucket and read from OpenBao through the External Secrets Operator on the
 platform storage, or copied from a Secret of the Tenant on storage it provides.
 
+Documentation: <https://velero.addons.projectcapsule.dev>, built from [`docs/`](docs) with `make docs-serve`.
+
 Targets: Capsule 0.14, Velero 1.18.3+, Kubernetes 1.35 to 1.37 (the tests run against 1.36); reference
 environment OpenStack Epoxy (Cinder CSI, S3-compatible Swift).
 
@@ -125,6 +127,7 @@ make envtest     # CRDs, defaults and CEL rules against a real API server
 make lint        # golangci-lint
 make manifests   # CRDs and manager ClusterRole of the chart
 make verify      # manifests, lint, unit tests, envtest and chart lint, then no generated file may change
+make docs-check  # documentation: API reference drift, then links (docs-serve to preview, docs-build to build)
 ```
 
 ## Status

@@ -21,16 +21,22 @@ Policy narrows top-down, class → owner policy → request (`internal/policy`):
 - `charts/capsule-addon-velero/crds/`
 - `charts/capsule-addon-velero/controller-gen/clusterrole.yaml`
 
+`make docs-generate` renders the CRDs of the chart into `docs/content/docs/reference/api.md`; `make docs-check` fails when it is stale.
+
 Edit the source, then regenerate. `make verify` fails on any generated diff left behind.
 
 ## Tests
 
 - `make test` covers `./internal/...` only.
 - `test/envtest` exits 0 silently when `KUBEBUILDER_ASSETS` is unset, so a plain `go test ./...` proves nothing about CRD schemas, defaults or CEL rules. Run `make envtest` after touching `api/`, the chart CRDs or the webhook configuration.
-- `examples/` are applied against the envtest API server: keep them valid as the API evolves.
+- `examples/` are applied against the envtest API server: keep them valid as the API evolves. So is every YAML block of `docs/content` that declares an object of the API (`test/envtest/docs_test.go`), which the guides rely on.
 - Unit tests use the standard `testing` package and controller-runtime's fake client, in external `_test` packages.
 
 `make verify` is the full gate.
+
+## Documentation
+
+`docs/` is a Hugo site with the Doks theme, like the other Project Capsule addons. Pages link with `relref`, and weights are unique across the whole `docs` section because the previous and next links follow them. The guides include the full manifests of `examples/` with the `manifest` shortcode. `make docs-serve` previews it; `make docs-check` builds it at root and subpath URLs and checks every link offline. The Makefile downloads Node.js, Hugo, crdoc and lychee into `bin/`. `.github/workflows/docs.yml` publishes it to GitHub Pages.
 
 ## Code conventions
 

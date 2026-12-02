@@ -35,3 +35,18 @@ updates:
         patterns:
           - k8s.io/*
           - sigs.k8s.io/*
+
+  - package-ecosystem: npm
+    directory: /docs
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 14
+    commit-message:
+      prefix: feat
+      include: scope
+    groups:
+      # The Doks theme and its Thulite modules are released together.
+      docs:
+        patterns:
+          - "*"

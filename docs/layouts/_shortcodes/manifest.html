@@ -1,0 +1,8 @@
+{{- /* Renders a manifest of the examples/ directory, which the envtest suite applies to a real API server.
+       It goes through Markdown so that it looks like every other code block (frame, copy button). */ -}}
+{{- $name := .Get 0 -}}
+{{- with resources.Get (printf "examples/%s" $name) -}}
+  {{- printf "```yaml\n%s\n```" (strings.TrimSpace .Content) | $.Page.RenderString (dict "display" "block") -}}
+{{- else -}}
+  {{- errorf "manifest %q not found in examples/" $name -}}
+{{- end -}}

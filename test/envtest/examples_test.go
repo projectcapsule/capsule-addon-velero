@@ -50,15 +50,13 @@ func TestExamples(t *testing.T) {
 			}
 
 			// Strict field validation: an unknown or misspelled field fails.
-			if err := k8s.Create(ctx, obj, &strictCreate{}); err != nil {
+			if err := k8s.Create(ctx, obj, strictFieldValidation); err != nil {
 				t.Errorf("%s #%d (%s %s): %v", f, i, obj.GetKind(), obj.GetName(), err)
 			}
 		}
 	}
 }
 
-type strictCreate struct{}
-
-func (strictCreate) ApplyToCreate(o *client.CreateOptions) {
-	o.Raw = &metav1.CreateOptions{FieldValidation: metav1.FieldValidationStrict}
-}
+// strictFieldValidation makes the API server refuse unknown fields. It must be this option rather than
+// CreateOptions.Raw, whose FieldValidation controller-runtime overwrites.
+const strictFieldValidation = client.FieldValidation(metav1.FieldValidationStrict)

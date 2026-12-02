@@ -1,0 +1,15 @@
+metadata:
+  title: API reference
+  weight: 41
+  description: Generated reference for the backup.capsule.clastix.io APIs of the Capsule Velero addon.
+groups:
+  - group: backup.capsule.clastix.io
+    version: v1alpha1
+    kinds:
+      - name: VeleroInstance
+      - name: TenantBackupClass
+      - name: TenantBackupPolicy
+      - name: TenantBackup
+      - name: TenantSchedule
+      - name: TenantRestore
+      - name: TenantBackupTransfer
