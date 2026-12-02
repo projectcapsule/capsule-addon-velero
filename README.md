@@ -11,7 +11,7 @@ platform storage, or copied from a Secret of the Tenant on storage it provides.
 
 Documentation: <https://velero.addons.projectcapsule.dev>, built from [`docs/`](docs) with `make docs-serve`.
 
-Targets: Capsule 0.14, Velero 1.18.3+, Kubernetes 1.35 to 1.37 (the tests run against 1.36); reference
+Targets: Capsule 0.14 and 0.15, Velero 1.18.3+, Kubernetes 1.35 to 1.37 (the tests run against 1.36); reference
 environment OpenStack Epoxy (Cinder CSI, S3-compatible Swift).
 
 ## Components

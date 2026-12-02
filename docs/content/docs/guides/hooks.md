@@ -40,8 +40,9 @@ example `hook.backup.velero.io/command` and `hook.restore.velero.io/command`.
 ## Second barrier
 
 Hooks can also appear after a backup was admitted, for example by editing a Pod. A backup is
-therefore refused while a Pod in its scope declares backup hooks outside the frame. A schedule is
-paused instead, and checked again every 5 minutes. When restoring, the Velero plugin refuses
+therefore refused while a Pod in its scope declares backup hooks outside the frame (reason
+`HooksNotAllowed`). A schedule goes to the phase `Failed` with that reason and its Velero schedule
+is paused instead, and checked again every 5 minutes. When restoring, the Velero plugin refuses
 Pods whose restore hooks are outside the frame of the receiving Tenant.
 
 The validation of the hooks declared on Pods and workloads is a separate webhook,

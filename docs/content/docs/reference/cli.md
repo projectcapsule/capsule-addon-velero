@@ -97,7 +97,7 @@ kubectl capsule-backup get (backups|schedules|restores|transfers) [NAME] [flags]
 
 | Flag | Purpose |
 | --- | --- |
-| `-A`, `--all-namespaces` | List across every namespace you can read. |
+| `-A`, `--all-namespaces` | List across every namespace. It needs the right to list the resource cluster-wide, which platform administrators hold. Tenant users reach it through [Capsule Proxy](https://github.com/projectcapsule/capsule-proxy), which limits the listing to the namespaces of their Tenants. |
 | `-o`, `--output` | `yaml` or `json`. Defaults to a table. |
 
 ## describe

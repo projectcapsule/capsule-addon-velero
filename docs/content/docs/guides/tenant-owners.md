@@ -22,7 +22,7 @@ The policy is cluster scoped and **named after the Tenant**. It names a class an
 | `volumeMethod` | Default volume method. Empty means the class default. |
 | `secrets.mode` | Tenant-wide Secrets mode. Empty means the class default. |
 | `secrets.namespaceOverrides` | The mode of specific namespaces, overriding the Tenant-wide one. |
-| `secrets.unrebuildable` | In `esoOnly` mode: `warn` flags a Secret ESO cannot rebuild, `deny` refuses the backup. Defaults to `warn`. |
+| `secrets.unrebuildable` | In `esoOnly` mode: `warn` flags a Secret ESO cannot rebuild with a warning of the backup, `deny` makes it an error: the backup ends `PartiallyFailed` without that Secret. Defaults to `warn`. |
 | `enableHooks` | Enables Velero hooks for the Tenant, if the class allows them. |
 
 The status shows the instance the Tenant is placed on, its storage location and storage mode.

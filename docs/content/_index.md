@@ -28,4 +28,4 @@ has its own storage location and credentials, limited to its bucket.
 
 The addon is developed under the [Project Capsule](https://projectcapsule.dev/)
 umbrella. Capsule is a [CNCF Sandbox project](https://www.cncf.io/projects/capsule/).
-It targets Capsule 0.14, Velero 1.18.3 or later and Kubernetes 1.35 to 1.37.
+It targets Capsule 0.14 and 0.15, Velero 1.18.3 or later and Kubernetes 1.35 to 1.37.

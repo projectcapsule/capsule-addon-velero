@@ -47,5 +47,6 @@ spec:
     transfer:
       name: to-beta
       namespace: acme-prod
+  includedNamespaces: [acme-prod]
   namespaceMapping:
     acme-prod: beta-prod

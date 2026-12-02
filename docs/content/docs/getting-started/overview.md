@@ -50,7 +50,7 @@ The [generated API reference]({{< relref "/docs/reference/api" >}}) lists every 
 
 ## Supported versions
 
-Capsule 0.14, Velero 1.18.3 or later and Kubernetes 1.35 to 1.37. The tests run against
+Capsule 0.14 and 0.15, Velero 1.18.3 or later and Kubernetes 1.35 to 1.37. The tests run against
 Kubernetes 1.36. The reference environment is OpenStack Epoxy, with Cinder CSI and
 S3-compatible Swift.
 

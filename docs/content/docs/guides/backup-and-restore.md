@@ -57,8 +57,9 @@ kubectl capsule-backup create schedule nightly -n acme-prod --schedule "0 2 * * 
 kubectl capsule-backup get schedules -n acme-prod
 ```
 
-The backups of a schedule appear as `TenantBackup` objects with the origin `Schedule`. A schedule
-is paused by the addon when a Pod in its scope declares hooks outside the frame.
+The backups of a schedule appear as `TenantBackup` objects with the origin `Schedule`. When a Pod
+in its scope declares hooks outside the frame, the schedule goes to the phase `Failed` with the
+reason `HooksNotAllowed`, and the addon pauses its Velero schedule until the Pods are fixed.
 
 ## Restores
 
@@ -67,9 +68,12 @@ run.** Its report lists what would happen, and `onConflict` decides whether the 
 
 ```shell
 kubectl capsule-backup create restore clone -n acme-prod --from-backup before-upgrade \
-  --namespace-mapping acme-prod:acme-staging --dry-run --wait
+  --include-namespaces acme-prod --namespace-mapping acme-prod:acme-staging --dry-run --wait
 kubectl capsule-backup describe restore clone -n acme-prod
 ```
+
+A namespace of the backup that is neither mapped nor left out by `includedNamespaces` is restored
+in place, so its existing objects are reported as conflicts.
 
 | Field | Purpose |
 | --- | --- |
@@ -92,7 +96,9 @@ The spec of a restore is immutable. To restore for real after a dry run, create 
 `status.dryRun` lists:
 
 - the number of items and the resources the restore selects;
-- the conflicts, the objects already present in the targets (the first 100), with their count;
+- the conflicts, the objects already present in the targets (the first 100), with their count. The
+  `kube-root-ca.crt` ConfigMap and the `default` ServiceAccount, which Kubernetes creates in every
+  namespace, are never conflicts;
 - the target namespaces to create, which the restore creates with the rights of the requester,
   with the Tenant label and owner reference, only if the requester owns the Tenant;
 - the resources the requester cannot create, which are not restored;

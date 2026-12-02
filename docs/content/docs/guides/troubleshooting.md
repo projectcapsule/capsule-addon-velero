@@ -38,9 +38,11 @@ The `Ready` condition of a `TenantBackupPolicy` is `False` with one of these rea
 | `StorageUnavailable` | The storage location of the Tenant is not usable yet. The backup stays `Pending` and is retried. |
 | `InvalidStorage` | The bring-your-own endpoint resolves to a refused address. |
 | `TenantMismatch` | The Velero backup belongs to another Tenant. |
+| `HooksNotAllowed` | A Pod in the scope declares Velero hooks the Tenant may not use. The message names the Pod and the annotation. |
 
-A schedule that is paused without a `paused: true` of yours declares hooks outside the frame: see
-[hooks]({{< relref "hooks" >}}).
+A schedule in the phase `Failed` with the reason `HooksNotAllowed` is paused in Velero until the Pods
+that declare hooks outside the frame are fixed: see [hooks]({{< relref "hooks" >}}). Other reasons
+of a schedule are `InvalidSchedule`, `TooFrequent`, `OutOfScope` and `PolicyViolation`.
 
 ## Restores
 

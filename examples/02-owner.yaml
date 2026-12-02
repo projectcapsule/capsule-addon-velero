@@ -13,15 +13,3 @@ spec:
       - namespace: acme-dev
         mode: include
   enableHooks: true
----
-# Offer a backup to Tenant "beta": it happens only if an owner of beta accepts it.
-apiVersion: backup.capsule.clastix.io/v1alpha1
-kind: TenantBackupTransfer
-metadata:
-  name: to-beta
-  namespace: acme-prod
-spec:
-  backupName: before-upgrade
-  targetTenant: beta
-  includeSecrets: false
-  validFor: 72h

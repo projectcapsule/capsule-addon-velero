@@ -6,24 +6,33 @@ description: Install the addon with Helm and load its plugin into every shared V
 
 ## Prerequisites
 
-- Capsule 0.14, with Tenants and their owners configured.
+- Capsule 0.14 or 0.15, with Tenants and their owners configured.
 - [cert-manager](https://cert-manager.io/), which issues the serving certificate of the
   admission webhooks.
 - The [External Secrets Operator](https://external-secrets.io/) with a store backed by
   [OpenBao](https://openbao.org/). It delivers the repository key of each Velero instance and,
   on platform storage, the credentials of each Tenant.
-- One or more Velero instances deployed with the official chart.
+- One or more Velero instances deployed with the official chart, running Velero 1.18.3 or later:
+  the chart can default to an older release, so set `image.tag`. The first instance installs the
+  Velero CRDs: install the following ones with `helm install --skip-crds`, or the CRDs conflict.
 
 ## Install the addon
 
 The release workflow publishes the chart to `ghcr.io/projectcapsule/charts` and signs it.
-From a checkout of the repository, install the local chart instead.
 
 ```shell
 helm install capsule-addon-velero \
   oci://ghcr.io/projectcapsule/charts/capsule-addon-velero \
   --version <version> \
   --namespace capsule-system
+```
+
+From a checkout of the repository, install the local chart instead. Its `appVersion` is `0.0.0`:
+point `image.tag` at an image you built (`make image`) or published.
+
+```shell
+helm install capsule-addon-velero charts/capsule-addon-velero \
+  --namespace capsule-system --set image.tag=<tag>
 ```
 
 The chart installs the CRDs, the manager with its admission webhooks and the Tenant roles.

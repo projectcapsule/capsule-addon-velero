@@ -5,7 +5,8 @@ description: The three storage modes, the credentials of each Tenant and bring-y
 ---
 
 Each Tenant has its own Velero `BackupStorageLocation`, with credentials limited to its bucket.
-The storage mode decides where the bucket is.
+The storage mode decides where the bucket is. The addon does not create buckets nor credentials:
+provision the bucket of a Tenant, and its credentials in OpenBao, before its owner picks the class.
 
 | Mode | Where | Credentials |
 | --- | --- | --- |

@@ -54,8 +54,9 @@ The class and the policy decide which application Secrets leave the cluster:
 
 In every mode, Secrets regenerated automatically (ESO, cert-manager) are replaced by their source
 definition, and ServiceAccount tokens are never backed up. In `esoOnly` mode, the policy field
-`secrets.unrebuildable` decides what happens to a Secret ESO cannot rebuild: `warn` flags it and
-`deny` refuses the backup.
+`secrets.unrebuildable` decides what happens to a Secret ESO cannot rebuild, which is never backed
+up: `warn` counts a warning in the backup, and `deny` an error, so that the backup ends
+`PartiallyFailed`.
 
 ## Volumes
 
