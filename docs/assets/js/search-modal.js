@@ -92,6 +92,11 @@ import Modal from 'bootstrap/js/dist/modal';
   document.addEventListener(
     'keydown',
     function (event) {
+      // Only navigate while the search is open and has results.
+      if (!searchModal.classList.contains('show') || searchResults.getElementsByTagName('article').length === 0) {
+        return;
+      }
+
       var len = searchResults.getElementsByTagName('article').length - 1;
       if (event.key === 'ArrowDown') {
         index++;

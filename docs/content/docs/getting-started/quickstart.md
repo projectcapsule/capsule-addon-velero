@@ -37,7 +37,8 @@ storage mode the Tenant was placed on.
 
 ## 3. Back up
 
-A Tenant user backs up two namespaces of the Tenant and waits for the result.
+An owner of `acme`, or a user holding the `operator` [role]({{< relref "/docs/guides/roles" >}}) in both
+namespaces, backs up the two namespaces of the Tenant and waits for the result.
 
 ```shell
 kubectl capsule-backup create backup before-upgrade -n acme-prod \
@@ -46,6 +47,10 @@ kubectl capsule-backup get backups -n acme-prod
 ```
 
 ## 4. Check a restore with a dry run
+
+Run steps 4 and 5 as an owner of `acme`. They restore into `acme-staging`, which does not exist yet,
+and only owners restore into namespaces that do not exist, even with a dry run. A user who is not an
+owner restores into existing namespaces.
 
 ```shell
 kubectl capsule-backup create restore clone -n acme-prod --from-backup before-upgrade \

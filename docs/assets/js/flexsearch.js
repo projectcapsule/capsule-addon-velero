@@ -124,7 +124,7 @@ import Index from 'flexsearch';
 
   function buildIndex() {
     document.querySelector('.search-loading').classList.remove('d-none');
-    fetch("{{ "search-index.json" | relLangURL }}")
+    return fetch("{{ "search-index.json" | relLangURL }}")
       .then(function (response) {
         return response.json();
       })
@@ -135,6 +135,6 @@ import Index from 'flexsearch';
       });
   }
 
-  buildIndex();
-  enableUI();
+  // Accept searches only once the index is populated.
+  buildIndex().then(enableUI);
 })();
