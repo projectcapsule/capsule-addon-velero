@@ -28,6 +28,7 @@ import (
 
 	"github.com/projectcapsule/capsule-addon-velero/api/v1alpha1"
 	"github.com/projectcapsule/capsule-addon-velero/internal/authz"
+	"github.com/projectcapsule/capsule-addon-velero/internal/classify"
 	"github.com/projectcapsule/capsule-addon-velero/internal/meta"
 	"github.com/projectcapsule/capsule-addon-velero/internal/policy"
 	"github.com/projectcapsule/capsule-addon-velero/internal/tenancy"
@@ -620,7 +621,7 @@ func (r *TenantRestoreReconciler) buildReport(
 			}
 
 			for _, name := range names {
-				if _, ok := present[name]; !ok {
+				if _, ok := present[name]; !ok || classify.AlwaysPresent(gvk.Group, gvk.Kind, name) {
 					continue
 				}
 

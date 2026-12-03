@@ -56,7 +56,6 @@ aggregationRule:
   clusterRoleSelectors:
     - matchLabels:
         {{ $g }}/aggregate-to-{{ $bundle }}: "true"
-rules: []
 {{- end }}
 ---
 # Tenant owners manage the TenantBackupPolicy of their Tenants; the admission webhook restricts

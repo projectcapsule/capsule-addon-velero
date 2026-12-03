@@ -111,6 +111,19 @@ func TestBackup(t *testing.T) {
 		}
 	})
 
+	t.Run("esoOnly secrets reach the plugin", func(t *testing.T) {
+		t.Parallel()
+
+		b, err := translate.Backup(backupInput(v1alpha1.VolumeMethodNone, map[string]v1alpha1.SecretsMode{"acme-prod": v1alpha1.SecretsModeESOOnly}), "x")
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		if slices.Contains(b.Spec.ExcludedResources, "secrets") {
+			t.Fatal("secrets must reach the plugin to flag the ones ESO cannot rebuild")
+		}
+	})
+
 	t.Run("schedule propagates scope to the backups it starts", func(t *testing.T) {
 		t.Parallel()
 
