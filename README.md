@@ -9,7 +9,7 @@ runs it on the Velero instance the Tenant is placed on. Each Tenant has its own 
 credentials: limited to its bucket and read from OpenBao through the External Secrets Operator on the
 platform storage, or copied from a Secret of the Tenant on storage it provides.
 
-Documentation: <https://velero.addons.projectcapsule.dev>, built from [`docs/`](docs) with `make docs-serve`.
+Documentation: <https://velero.addons.projectcapsule.dev>, built from [`docs/`](docs) with `task docs:serve`.
 
 Targets: Capsule 0.14 and 0.15, Velero 1.18.3+, Kubernetes 1.35 to 1.37 (the tests run against 1.36); reference
 environment OpenStack Epoxy (Cinder CSI, S3-compatible Swift).
@@ -120,15 +120,24 @@ kubectl capsule-backup describe restore clone -n acme-prod
 
 ## Development
 
+The tools come from [Devbox](https://www.jetify.com/devbox) (`devbox.json`, locked in `devbox.lock`), and the
+tasks from [Task](https://taskfile.dev) (`Taskfile.yml`). Enter the environment with `devbox shell`, or prefix a
+task with `devbox run --`.
+
 ```sh
-make build       # the three binaries in bin/
-make test        # unit tests, with the race detector
-make envtest     # CRDs, defaults and CEL rules against a real API server
-make lint        # golangci-lint
-make manifests   # CRDs and manager ClusterRole of the chart
-make verify      # manifests, lint, unit tests, envtest and chart lint, then no generated file may change
-make docs-check  # documentation: API reference drift, then links (docs-serve to preview, docs-build to build)
+task build         # the three binaries in bin/
+task test          # unit tests, with the race detector
+task envtest       # CRDs, defaults and CEL rules against a real API server
+task lint          # golangci-lint
+task manifests     # CRDs and manager ClusterRole of the chart
+task verify        # manifests, lint, unit tests, envtest, chart lint and docs check, then no generated file may change
+task docs:check    # documentation: API reference drift, then links (docs:serve to preview, docs:build to build)
+task check         # what CI runs besides the cluster: file checks, linters, tests, envtest, chart and docs
+task hooks:install # pre-commit and commit-msg hooks (prek): generated files, lint, tests, Conventional Commits
 ```
+
+`task` alone lists every task. Commit messages and pull request titles follow
+[Conventional Commits](https://www.conventionalcommits.org) (`feat`, `fix`, `docs`, `chore`, `ci`, `test`, `sec`).
 
 ## Status
 

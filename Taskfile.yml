@@ -1,0 +1,293 @@
+version: '3'
+
+silent: true
+set: [errexit, nounset, pipefail]
+
+vars:
+  MODULE: github.com/projectcapsule/capsule-addon-velero
+  CHART: charts/capsule-addon-velero
+  GIT_VERSION:
+    sh: git describe --abbrev=0 --tags 2>/dev/null || echo v0.0.0-dev
+  VERSION: '{{.VERSION | default .GIT_VERSION}}'
+  REGISTRY: '{{.REGISTRY | default "ghcr.io"}}'
+  CONTAINER_REPOSITORY: '{{.CONTAINER_REPOSITORY | default "ghcr.io/projectcapsule/capsule-addon-velero"}}'
+  PLUGIN_REPOSITORY: '{{.PLUGIN_REPOSITORY | default (printf "%s-plugin" .CONTAINER_REPOSITORY)}}'
+  LD_FLAGS: '{{.LD_FLAGS | default (printf "-s -w -X %s/internal/version.GitTag=%s" .MODULE .VERSION)}}'
+  DOCS_BASE_URL: '{{.DOCS_BASE_URL | default "https://velero.addons.projectcapsule.dev/"}}'
+
+env:
+  VERSION: '{{.VERSION}}'
+
+tasks:
+  default:
+    desc: List available tasks.
+    aliases: [help]
+    cmds:
+      - task --list
+
+  generate:
+    desc: Generate the deepcopy functions.
+    run: once
+    cmds:
+      - controller-gen object:headerFile=hack/boilerplate.go.txt paths=./api/...
+
+  manifests:
+    desc: Generate the CRDs and the manager ClusterRole of the chart.
+    run: once
+    cmds:
+      - task: generate
+      - controller-gen crd paths=./api/... output:crd:artifacts:config={{.CHART}}/crds
+      - controller-gen rbac:roleName=capsule-addon-velero paths=./internal/... output:stdout | yq '.rules' > {{.CHART}}/controller-gen/clusterrole.yaml
+
+  fmt:
+    desc: Format the Go sources.
+    cmds:
+      - golangci-lint fmt -c .golangci.yml
+
+  lint:
+    desc: Lint the code.
+    aliases: [golint]
+    cmds:
+      - golangci-lint run -c .golangci.yml ./...
+
+  lint:fix:
+    desc: Apply the lint and formatting fixes.
+    aliases: [lint-fix]
+    cmds:
+      - golangci-lint fmt -c .golangci.yml
+      - golangci-lint run -c .golangci.yml --fix ./...
+
+  lint:config:
+    desc: Validate the Go linter configuration.
+    cmds:
+      - golangci-lint config verify -c .golangci.yml
+
+  lint:actions:
+    desc: Validate the GitHub Actions workflows and their inline shell scripts.
+    cmds:
+      - actionlint -pyflakes=''
+
+  lint:files:
+    desc: Run the native prek file hygiene and syntax checks.
+    cmds:
+      - prek run --stage manual --group files {{if .CLI_ARGS}}--files {{.CLI_ARGS}}{{else}}--all-files{{end}}
+
+  lint:zizmor:
+    desc: Security-lint the GitHub Actions workflows and actions with zizmor.
+    aliases: [lint-zizmor]
+    cmds:
+      - zizmor .github/
+
+  lint:zizmor-fix:
+    desc: Apply the zizmor fixes to the GitHub Actions workflows and actions.
+    aliases: [lint-zizmor-fix]
+    cmds:
+      - zizmor .github/ --fix=all
+
+  lint:commit-message:
+    desc: Validate a commit-message file supplied after --.
+    cmds:
+      - cog verify --ignore-merge-commits --file {{.CLI_ARGS}}
+
+  lint:commits:
+    desc: Validate the Conventional Commits between COMMIT_BASE and COMMIT_HEAD.
+    cmds:
+      - |
+        : "${COMMIT_HEAD:=HEAD}"
+        if [[ -z "${COMMIT_BASE:-}" || "$COMMIT_BASE" =~ ^0+$ ]]; then
+          commits=$(git rev-list -1 "$COMMIT_HEAD" --)
+        else
+          commits=$(git rev-list "$COMMIT_BASE..$COMMIT_HEAD" --)
+        fi
+        while IFS= read -r commit; do
+          [[ -n "$commit" ]] || continue
+          git show -s --format=%B "$commit" -- | cog verify --ignore-merge-commits --file -
+        done <<< "$commits"
+
+  hooks:install:
+    desc: Install the pre-commit and commit-msg hooks of prek.
+    cmds:
+      - prek install --force --hook-type pre-commit --hook-type commit-msg
+
+  hooks:check:
+    desc: Run every pre-commit hook on the tracked files.
+    cmds:
+      - prek run --all-files
+
+  test:
+    desc: Run the unit tests.
+    aliases: [test:unit]
+    cmds:
+      - go test -race -count=1 ./internal/...
+
+  envtest:
+    desc: Validate the API against a real API server (CRDs, defaults, CEL rules).
+    cmds:
+      - |
+        KUBEBUILDER_ASSETS="$(setup-envtest use "$ENVTEST_K8S_VERSION" -p path --bin-dir "{{.ROOT_DIR}}/bin")" \
+          go test -count=1 ./test/envtest/...
+
+  helm:lint:
+    desc: Lint and render the Helm chart.
+    aliases: [chart-lint]
+    cmds:
+      - helm lint {{.CHART}}
+      - helm template capsule-addon-velero {{.CHART}} --namespace capsule-system > /dev/null
+
+  verify:
+    desc: Everything CI runs.
+    cmds:
+      - task: manifests
+      - task: lint
+      - task: test
+      - task: envtest
+      - task: helm:lint
+      - task: docs:check
+      - git diff --exit-code -- api {{.CHART}}
+
+  build:
+    desc: Build the manager, the Velero plugin and the kubectl plugin.
+    env:
+      CGO_ENABLED: '0'
+    cmds:
+      - go build -ldflags="{{.LD_FLAGS}}" -o bin/manager ./cmd/manager
+      - go build -ldflags="{{.LD_FLAGS}}" -o bin/velero-plugin ./cmd/velero-plugin
+      - go build -ldflags="{{.LD_FLAGS}}" -o bin/kubectl-capsule_backup ./cmd/kubectl-capsule_backup
+
+  # Platforms and per-binary build settings live in .ko.yaml.
+  image:build:manager:
+    desc: Build the manager image locally.
+    aliases: [image]
+    env:
+      LD_FLAGS: '{{.LD_FLAGS}}'
+      KO_DOCKER_REPO: '{{.CONTAINER_REPOSITORY}}'
+    cmds:
+      - ko build --bare --tags="$VERSION" ./cmd/manager --local=true
+
+  image:build:plugin:
+    desc: Build the Velero plugin image locally.
+    aliases: [plugin-image]
+    env:
+      LD_FLAGS: '{{.LD_FLAGS}}'
+      KO_DOCKER_REPO: '{{.PLUGIN_REPOSITORY}}'
+    cmds:
+      - ko build --bare --tags="$VERSION" ./cmd/velero-plugin --local=true
+
+  image:build:
+    desc: Build the manager and the Velero plugin images locally.
+    cmds:
+      - task: image:build:manager
+      - task: image:build:plugin
+
+  # The release workflow sets REGISTRY_PASSWORD: ko logs in, writing the Docker config cosign reads afterwards
+  # to sign the image. Without it, e.g. locally, the existing Docker login is used.
+  registry:login:
+    desc: Log ko in with REGISTRY_USERNAME and REGISTRY_PASSWORD, if the password is set.
+    aliases: [ko-login]
+    env:
+      REGISTRY: '{{.REGISTRY}}'
+      REGISTRY_USERNAME: '{{.REGISTRY_USERNAME | default (.GITHUB_ACTOR | default "capsule-addon-velero")}}'
+    cmds:
+      - |
+        if [[ -n "${REGISTRY_PASSWORD:-}" ]]; then
+          printf '%s' "$REGISTRY_PASSWORD" | ko login "$REGISTRY" --username "$REGISTRY_USERNAME" --password-stdin >&2
+        fi
+
+  # The release workflow signs the image reference ko prints: nothing else may reach stdout in the two tasks below.
+  image:push:manager:
+    desc: Push the manager image, printing its reference.
+    aliases: [push-manager]
+    env:
+      LD_FLAGS: '{{.LD_FLAGS}}'
+      KO_DOCKER_REPO: '{{.CONTAINER_REPOSITORY}}'
+    cmds:
+      - task: registry:login
+      - ko build --bare --tags="$VERSION" ./cmd/manager --push=true
+
+  image:push:plugin:
+    desc: Push the Velero plugin image, printing its reference.
+    aliases: [push-plugin]
+    env:
+      LD_FLAGS: '{{.LD_FLAGS}}'
+      KO_DOCKER_REPO: '{{.PLUGIN_REPOSITORY}}'
+    cmds:
+      - task: registry:login
+      - ko build --bare --tags="$VERSION" ./cmd/velero-plugin --push=true
+
+  image:push:
+    desc: Push the manager and the Velero plugin images.
+    cmds:
+      - task: image:push:manager
+      - task: image:push:plugin
+
+  chart:
+    desc: Package the Helm chart for the current version.
+    cmds:
+      - yq -i '.appVersion = "{{.VERSION}}" | .version = (.appVersion | sub("^v"; ""))' {{.CHART}}/Chart.yaml
+      - mkdir -p dist
+      - helm package {{.CHART}} --destination ./dist
+
+  docs:generate:
+    desc: Generate the API reference of the documentation from the chart CRDs.
+    aliases: [apidocs]
+    cmds:
+      - crdoc --resources {{.CHART}}/crds --template frontmatter.tmpl --toc docs/api-reference.yaml --output "${REFERENCE_PATH:-docs/content/docs/reference/api.md}"
+
+  docs:install:
+    desc: Install the locked Doks theme and asset dependencies.
+    dir: docs
+    run: once
+    cmds:
+      - npm ci --ignore-scripts --no-audit --no-fund
+
+  docs:build:
+    desc: Build the documentation into dist/docs.
+    env:
+      DOCS_BASE_URL: '{{.DOCS_BASE_URL}}'
+    cmds:
+      - task: docs:install
+      - task: docs:generate
+      - npm --prefix docs run build -- --baseURL "$DOCS_BASE_URL"
+
+  docs:serve:
+    desc: Preview the documentation at http://localhost:1313 with live reload.
+    cmds:
+      - task: docs:install
+      - task: docs:generate
+      - npm --prefix docs run dev -- --baseURL http://localhost:1313/
+
+  # Builds the site at the root of a host and under a subpath (GitHub Pages of the repository),
+  # then checks every internal link and fragment offline.
+  docs:check:
+    desc: Check the API reference for drift, and the links at root and subpath URLs.
+    cmds:
+      - task: docs:install
+      - |
+        reference=$(mktemp)
+        trap 'rm -f "$reference"' EXIT
+        REFERENCE_PATH="$reference" task docs:generate
+        diff -u docs/content/docs/reference/api.md "$reference" || {
+          echo 'API reference is stale: run task docs:generate.' >&2
+          exit 1
+        }
+      - |
+        scratch=$(mktemp -d)
+        trap 'rm -rf "$scratch"' EXIT
+        for prefix in '' capsule-addon-velero; do
+          site="$scratch/${prefix:-root}"
+          npm --prefix docs run build -- --baseURL "https://projectcapsule.github.io/${prefix:+$prefix/}" --destination "$site/$prefix"
+          lychee --offline --include-fragments --index-files index.html --no-progress --root-dir "$site" \
+            --remap "^https://projectcapsule[.]github[.]io/(.*) file://$site/\$1" "$site/$prefix/**/*.html"
+        done
+
+  check:
+    desc: Run the local checks CI runs (the cluster is not needed).
+    cmds:
+      - task: lint:config
+      - task: lint:files
+      - task: lint:actions
+      - task: lint
+      - task: test
+      - task: envtest
+      - task: helm:lint
+      - task: docs:check

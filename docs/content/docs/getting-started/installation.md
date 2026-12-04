@@ -38,7 +38,7 @@ helm install capsule-addon-velero \
 ```
 
 From a checkout of the repository, install the local chart instead. Its `appVersion` is `0.0.0`:
-point `image.tag` at an image you built (`make image`) or published.
+point `image.tag` at an image you built (`task image:build:manager`) or published.
 
 ```shell
 helm install capsule-addon-velero charts/capsule-addon-velero \
@@ -94,7 +94,7 @@ Then [publish the service frame]({{< relref "/docs/guides/platform-administrator
 `kubectl-capsule_backup` on your `PATH`: kubectl finds it as a plugin.
 
 ```shell
-make build
+task build
 install bin/kubectl-capsule_backup /usr/local/bin/
 kubectl capsule-backup version
 ```

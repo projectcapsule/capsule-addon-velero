@@ -7,7 +7,10 @@ on:
       - docs/**
       - examples/**
       - charts/capsule-addon-velero/crds/**
-      - Makefile
+      - Taskfile.yml
+      - devbox.json
+      - devbox.lock
+      - .github/actions/setup/**
       - .github/workflows/docs.yml
   push:
     branches: [main]
@@ -29,10 +32,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      # crdoc, which generates the API reference, is installed with go install.
-      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
-        with:
-          go-version-file: go.mod
+      # Devbox provides Node.js, Hugo, crdoc and lychee at the versions of devbox.json.
+      - uses: ./.github/actions/setup # zizmor: ignore[self-repository]
       - name: Configure Pages
         if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
         id: pages
@@ -41,7 +42,7 @@ jobs:
       - name: Check and build the documentation
         env:
           DOCS_BASE_URL: ${{ steps.pages.outputs.base_url || 'https://velero.addons.projectcapsule.dev/' }}
-        run: make docs-check docs-build
+        run: devbox run -- task docs:check docs:build
       - name: Upload the preview
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
