@@ -1,0 +1,14 @@
+// Long API fields and generated tables must remain usable on small screens.
+.content code { overflow-wrap: anywhere; }
+.content :is(h1, h2, h3) { overflow-wrap: anywhere; }
+.content table { display: block; max-width: 100%; overflow-x: auto; }
+
+.footer-content {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1.5rem;
+}
+.footer-cncf img { display: block; max-width: 100%; height: auto; }
+[data-bs-theme="dark"] .footer-cncf img { filter: brightness(0) invert(1); }

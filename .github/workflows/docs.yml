@@ -1,0 +1,72 @@
+name: Documentation
+permissions: {}
+
+on:
+  pull_request:
+    paths: &paths
+      - docs/**
+      - examples/**
+      - charts/capsule-addon-velero/crds/**
+      - Taskfile.yml
+      - devbox.json
+      - devbox.lock
+      - .github/actions/setup/**
+      - .github/workflows/docs.yml
+  push:
+    branches: [main]
+    paths: *paths
+  workflow_dispatch:
+
+concurrency:
+  group: docs-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+jobs:
+  build:
+    name: Build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pages: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # Devbox provides Node.js, Hugo, crdoc and lychee at the versions of devbox.json.
+      - uses: ./.github/actions/setup # zizmor: ignore[self-repository]
+      - name: Configure Pages
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        id: pages
+        uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0
+      # The checks build the site at the root and under a subpath, and verify every link offline.
+      - name: Check and build the documentation
+        env:
+          DOCS_BASE_URL: ${{ steps.pages.outputs.base_url || 'https://velero.addons.projectcapsule.dev/' }}
+        run: devbox run -- task docs:check docs:build
+      - name: Upload the preview
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: documentation
+          path: dist/docs/
+          if-no-files-found: error
+      - name: Upload the Pages artifact
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
+        with:
+          path: dist/docs/
+
+  deploy:
+    name: Deploy
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write # Publishes to GitHub Pages.
+      id-token: write # Proves the origin of the deployment.
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1

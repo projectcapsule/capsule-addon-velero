@@ -14,7 +14,7 @@ updates:
         patterns:
           - "*"
     ignore:
-      # The make-ko-publish action attaches SBOMs with `cosign attach`, removed in cosign v4:
+      # The release workflow attaches SBOMs with `cosign attach`, removed in cosign v4:
       # stay on the cosign-installer major that installs cosign v3.
       - dependency-name: sigstore/cosign-installer
         update-types:
@@ -35,3 +35,18 @@ updates:
         patterns:
           - k8s.io/*
           - sigs.k8s.io/*
+
+  - package-ecosystem: npm
+    directory: /docs
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 14
+    commit-message:
+      prefix: feat
+      include: scope
+    groups:
+      # The Doks theme and its Thulite modules are released together.
+      docs:
+        patterns:
+          - "*"

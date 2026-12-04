@@ -1,0 +1,12 @@
+# Owner of Tenant "acme": offer a backup to Tenant "beta". It happens only if an owner of beta
+# accepts it with a restore, see "from-acme" in 03-user.yaml.
+apiVersion: backup.capsule.clastix.io/v1alpha1
+kind: TenantBackupTransfer
+metadata:
+  name: to-beta
+  namespace: acme-prod
+spec:
+  backupName: before-upgrade
+  targetTenant: beta
+  includeSecrets: false
+  validFor: 72h

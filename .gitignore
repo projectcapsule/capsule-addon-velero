@@ -34,7 +34,14 @@ go.work.sum
 # Local tooling
 bin/
 dist/
+.devbox/
+.task/
 
-# CycloneDX SBOMs the release workflow writes into the checkout after each image: the next ko build
-# must see a clean tree, or ko warns and Go stamps the binary as modified (vcs.modified=true).
-*-bom.cdx.json
+# Documentation: Hugo and Doks dependencies, generated assets and preview output
+docs/node_modules/
+docs/.hugo_build.lock
+docs/resources/
+docs/public/
+docs/hugo_stats.json
+docs/assets/jsconfig.json
+.DS_Store
